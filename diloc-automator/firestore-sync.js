@@ -11,6 +11,7 @@ function getFirebaseConfigSafe() {
     ? DILOC_FIREBASE_CONFIG
     : {};
   const docMap = (cfg.docMap && typeof cfg.docMap === 'object') ? cfg.docMap : {};
+  const adminDocMap = (cfg.adminDocMap && typeof cfg.adminDocMap === 'object') ? cfg.adminDocMap : {};
   return {
     projectId: String(cfg.projectId || 'urea1b-project-database').trim(),
     apiKey: String(cfg.apiKey || '').trim(),
@@ -19,17 +20,28 @@ function getFirebaseConfigSafe() {
       operator1: String(docMap.operator1 || 'oplap_1').trim(),
       operator2: String(docMap.operator2 || 'oplap_2').trim(),
       operator3: String(docMap.operator3 || 'oplap_3').trim()
+    },
+    adminCollectionName: String(cfg.adminCollectionName || 'diloc_admin_mode').trim(),
+    adminDocMap: {
+      operator1: String(adminDocMap.operator1 || 'OPERATOR 1').trim(),
+      operator2: String(adminDocMap.operator2 || 'OPERATOR 2').trim(),
+      operator3: String(adminDocMap.operator3 || 'OPERATOR 3').trim()
     }
   };
 }
 
-function buildFirestoreDocumentUrl(docId) {
+function buildFirestoreCollectionDocumentUrl(collectionName, docId) {
   const cfg = getFirebaseConfigSafe();
   const project = encodeURIComponent(cfg.projectId);
-  const collection = encodeURIComponent(cfg.collectionName);
+  const collection = encodeURIComponent(String(collectionName || '').trim());
   const documentId = encodeURIComponent(String(docId || '').trim());
   const baseUrl = `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/${collection}/${documentId}`;
   return cfg.apiKey ? `${baseUrl}?key=${encodeURIComponent(cfg.apiKey)}` : baseUrl;
+}
+
+function buildFirestoreDocumentUrl(docId) {
+  const cfg = getFirebaseConfigSafe();
+  return buildFirestoreCollectionDocumentUrl(cfg.collectionName, docId);
 }
 
 function decodeFirestoreValue(valueNode) {
@@ -359,3 +371,380 @@ async function syncMasterParametersFromFirestore() {
 
   return activeMasterSyncPromise;
 }
+
+function tryParseJsonCandidate(val) {
+  if (typeof val !== 'string') return val;
+  const trimmed = val.trim();
+  if (!trimmed || (trimmed[0] !== '{' && trimmed[0] !== '[')) return null;
+  try {
+    return JSON.parse(trimmed);
+  } catch (e) {
+    return null;
+  }
+}
+
+function isRawPmrEventList(arr) {
+  if (!Array.isArray(arr) || arr.length === 0) return false;
+  return arr.some(item => item && typeof item === 'object' && ('key' in item || 'event_type' in item));
+}
+
+function sanitizeOnlineCellEntries(list) {
+  return list.map((item, idx) => {
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      const copy = { ...item };
+      if (typeof copy.arrowIndex === 'number' && !Number.isNaN(copy.arrowIndex) && copy.arrowIndex >= 1) {
+        return copy;
+      }
+      if (Object.prototype.hasOwnProperty.call(copy, 'value')) {
+        copy.value = (copy.value === null || copy.value === undefined) ? '' : String(copy.value);
+      } else if (Object.prototype.hasOwnProperty.call(copy, 'val')) {
+        copy.val = (copy.val === null || copy.val === undefined) ? '' : String(copy.val);
+      } else {
+        copy.value = '';
+      }
+      if (copy.index === undefined) {
+        copy.index = idx;
+      }
+      return copy;
+    }
+    if (item === null || item === undefined) {
+      return '';
+    }
+    return String(item);
+  });
+}
+
+function inspectOnlinePayloadStats(payload, expectedCount = 0) {
+  if (!payload || typeof payload !== 'object') {
+    return {
+      hasData: false,
+      totalCells: 0,
+      nonEmptyCellCount: 0,
+      emptyCellCount: 0,
+      expectedCount: Number(expectedCount) || 0,
+      isIncomplete: false
+    };
+  }
+
+  let rawList = null;
+  if (Array.isArray(payload)) {
+    rawList = payload;
+  } else if (Array.isArray(payload.cells)) {
+    rawList = payload.cells;
+  } else if (Array.isArray(payload.values)) {
+    rawList = payload.values;
+  } else if (Array.isArray(payload.data)) {
+    rawList = payload.data;
+  } else if (Array.isArray(payload.sequence)) {
+    rawList = payload.sequence;
+  } else if (Array.isArray(payload.events)) {
+    rawList = payload.events;
+  } else if (Array.isArray(payload.actions)) {
+    rawList = payload.actions;
+  }
+
+  if (!Array.isArray(rawList) || rawList.length === 0) {
+    return {
+      hasData: false,
+      totalCells: 0,
+      nonEmptyCellCount: 0,
+      emptyCellCount: 0,
+      expectedCount: Number(expectedCount) || 0,
+      isIncomplete: false
+    };
+  }
+
+  if (isRawPmrEventList(rawList)) {
+    if (typeof parsePMRData === 'function' && typeof groupSequenceIntoCells === 'function') {
+      const seq = parsePMRData(payload);
+      const grouped = groupSequenceIntoCells(seq);
+      const totalCells = grouped.length;
+      const nonEmptyCellCount = grouped.filter(c => c.isDropdownArrow || String(c.rawValue ?? '').trim() !== '').length;
+      const emptyCellCount = Math.max(0, totalCells - nonEmptyCellCount);
+      const hasData = totalCells > 0 && nonEmptyCellCount > 0;
+      const exp = Number(expectedCount) || 0;
+      const isIncomplete = hasData && (emptyCellCount > 0 || (exp > 0 && totalCells !== exp));
+      return {
+        hasData,
+        totalCells,
+        nonEmptyCellCount,
+        emptyCellCount,
+        expectedCount: exp,
+        isIncomplete
+      };
+    }
+    return {
+      hasData: true,
+      totalCells: rawList.length,
+      nonEmptyCellCount: rawList.length,
+      emptyCellCount: 0,
+      expectedCount: Number(expectedCount) || 0,
+      isIncomplete: false
+    };
+  }
+
+  let nonEmptyCellCount = 0;
+  for (const item of rawList) {
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      if (typeof item.arrowIndex === 'number' && !Number.isNaN(item.arrowIndex) && item.arrowIndex >= 1) {
+        nonEmptyCellCount += 1;
+        continue;
+      }
+      const raw = Object.prototype.hasOwnProperty.call(item, 'value') ? item.value : item.val;
+      if (raw !== null && raw !== undefined && String(raw).trim() !== '') {
+        nonEmptyCellCount += 1;
+      }
+    } else if (item !== null && item !== undefined && String(item).trim() !== '') {
+      nonEmptyCellCount += 1;
+    }
+  }
+
+  const totalCells = rawList.length;
+  const emptyCellCount = Math.max(0, totalCells - nonEmptyCellCount);
+  const hasData = totalCells > 0 && nonEmptyCellCount > 0;
+  const exp = Number(expectedCount) || 0;
+  const isIncomplete = hasData && (emptyCellCount > 0 || (exp > 0 && totalCells !== exp));
+
+  return {
+    hasData,
+    totalCells,
+    nonEmptyCellCount,
+    emptyCellCount,
+    expectedCount: exp,
+    isIncomplete
+  };
+}
+
+function normalizeOnlinePayloadObject(candidate, opKey) {
+  if (!candidate) return null;
+  const opNum = opKey === 'operator2' ? 2 : (opKey === 'operator3' ? 3 : 1);
+
+  if (Array.isArray(candidate)) {
+    if (candidate.length === 0) return null;
+    if (isRawPmrEventList(candidate)) {
+      return candidate;
+    }
+    return {
+      format: 'diloc-automator-preset',
+      opLap: opNum,
+      cells: sanitizeOnlineCellEntries(candidate)
+    };
+  }
+
+  if (typeof candidate !== 'object') return null;
+
+  if (Array.isArray(candidate.cells)) {
+    return {
+      ...candidate,
+      format: candidate.format || 'diloc-automator-preset',
+      opLap: candidate.opLap || opNum,
+      cells: sanitizeOnlineCellEntries(candidate.cells)
+    };
+  }
+
+  if (Array.isArray(candidate.values) && !isRawPmrEventList(candidate.values)) {
+    return {
+      ...candidate,
+      values: sanitizeOnlineCellEntries(candidate.values)
+    };
+  }
+
+  if (Array.isArray(candidate.data) && !isRawPmrEventList(candidate.data)) {
+    return {
+      ...candidate,
+      data: sanitizeOnlineCellEntries(candidate.data)
+    };
+  }
+
+  if (Array.isArray(candidate.sequence) || Array.isArray(candidate.events) || Array.isArray(candidate.actions)) {
+    return candidate;
+  }
+
+  return null;
+}
+
+function extractAdminSavePayloadFromFirestoreDoc(docJson, opKey) {
+  if (!docJson || typeof docJson !== 'object') {
+    return { payload: null, fileName: '', updatedAt: '' };
+  }
+
+  let decodedRoot = docJson;
+  if (docJson.fields && typeof docJson.fields === 'object') {
+    decodedRoot = decodeFirestoreValue({ mapValue: { fields: docJson.fields } });
+  }
+
+  if (!decodedRoot || typeof decodedRoot !== 'object') {
+    return { payload: null, fileName: '', updatedAt: '' };
+  }
+
+  const opNum = opKey === 'operator2' ? 2 : (opKey === 'operator3' ? 3 : 1);
+  const defaultFileName = `DILOC_OpLap${opNum}_Online.json`;
+  const rootFileName = String(
+    decodedRoot.fileName || decodedRoot.filename || decodedRoot.name || ''
+  ).trim();
+  const rootUpdatedAt = String(
+    decodedRoot.exportedAt || decodedRoot.updatedAt || docJson.updateTime || ''
+  ).trim();
+
+  // 1. Cek jika dokumen langsung menyimpan struktur cells/values/events di root fields
+  const directNormalized = normalizeOnlinePayloadObject(decodedRoot, opKey);
+  if (directNormalized) {
+    return {
+      payload: directNormalized,
+      fileName: rootFileName || defaultFileName,
+      updatedAt: rootUpdatedAt
+    };
+  }
+
+  // 2. Cek wrapper field (payload, json, data, preset, save, content, file, macro, saveData)
+  const wrapperKeys = ['payload', 'json', 'data', 'preset', 'save', 'saveData', 'content', 'file', 'macro', 'macroData'];
+  for (const wKey of wrapperKeys) {
+    if (!Object.prototype.hasOwnProperty.call(decodedRoot, wKey) || decodedRoot[wKey] === null || decodedRoot[wKey] === undefined) {
+      continue;
+    }
+    let inner = decodedRoot[wKey];
+    if (typeof inner === 'string') {
+      inner = tryParseJsonCandidate(inner);
+    }
+    const normalized = normalizeOnlinePayloadObject(inner, opKey);
+    if (normalized) {
+      const innerFileName = (inner && typeof inner === 'object' && !Array.isArray(inner))
+        ? String(inner.fileName || inner.filename || '').trim()
+        : '';
+      return {
+        payload: normalized,
+        fileName: rootFileName || innerFileName || defaultFileName,
+        updatedAt: rootUpdatedAt
+      };
+    }
+  }
+
+  return {
+    payload: null,
+    fileName: rootFileName || defaultFileName,
+    updatedAt: rootUpdatedAt
+  };
+}
+
+async function fetchSingleOnlineDbOperatorDoc(opKey, expectedCount = 0) {
+  const cfg = getFirebaseConfigSafe();
+  const docId = cfg.adminDocMap[opKey];
+  const label = docId || (opKey === 'operator2' ? 'OPERATOR 2' : (opKey === 'operator3' ? 'OPERATOR 3' : 'OPERATOR 1'));
+
+  if (!docId) {
+    return {
+      opKey,
+      docId: label,
+      exists: false,
+      hasData: false,
+      disabled: true,
+      isIncomplete: false,
+      totalCells: 0,
+      nonEmptyCellCount: 0,
+      emptyCellCount: 0,
+      expectedCount: Number(expectedCount) || 0,
+      fileName: '',
+      updatedAt: '',
+      payload: null,
+      networkError: false,
+      error: 'Document ID belum dikonfigurasi.'
+    };
+  }
+
+  const url = buildFirestoreCollectionDocumentUrl(cfg.adminCollectionName, docId);
+  try {
+    const resp = await fetch(url, { method: 'GET', cache: 'no-store' });
+    if (resp.status === 404) {
+      return {
+        opKey,
+        docId: label,
+        exists: false,
+        hasData: false,
+        disabled: true,
+        isIncomplete: false,
+        totalCells: 0,
+        nonEmptyCellCount: 0,
+        emptyCellCount: 0,
+        expectedCount: Number(expectedCount) || 0,
+        fileName: '',
+        updatedAt: '',
+        payload: null,
+        networkError: false,
+        error: ''
+      };
+    }
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status} (${label})`);
+    }
+    const docJson = await resp.json();
+    const extracted = extractAdminSavePayloadFromFirestoreDoc(docJson, opKey);
+    const stats = inspectOnlinePayloadStats(extracted.payload, expectedCount);
+
+    return {
+      opKey,
+      docId: label,
+      exists: true,
+      hasData: stats.hasData,
+      disabled: !stats.hasData,
+      isIncomplete: stats.isIncomplete,
+      totalCells: stats.totalCells,
+      nonEmptyCellCount: stats.nonEmptyCellCount,
+      emptyCellCount: stats.emptyCellCount,
+      expectedCount: stats.expectedCount,
+      fileName: extracted.fileName,
+      updatedAt: extracted.updatedAt,
+      payload: stats.hasData ? extracted.payload : null,
+      networkError: false,
+      error: ''
+    };
+  } catch (err) {
+    return {
+      opKey,
+      docId: label,
+      exists: false,
+      hasData: false,
+      disabled: true,
+      isIncomplete: false,
+      totalCells: 0,
+      nonEmptyCellCount: 0,
+      emptyCellCount: 0,
+      expectedCount: Number(expectedCount) || 0,
+      fileName: '',
+      updatedAt: '',
+      payload: null,
+      networkError: true,
+      error: err && err.message ? err.message : `Gagal memuat ${label}`
+    };
+  }
+}
+
+async function fetchOnlineDbOperatorCatalog(expectedCounts = null) {
+  let counts = expectedCounts;
+  if (!counts) {
+    const state = await getMasterCacheAndCountsFromStorage();
+    counts = state.counts || { operator1: 0, operator2: 0, operator3: 0 };
+  }
+
+  const entries = await Promise.all(
+    MASTER_OPERATOR_KEYS.map(opKey => fetchSingleOnlineDbOperatorDoc(opKey, Number(counts[opKey]) || 0))
+  );
+
+  const byOperator = {};
+  let anyNetworkError = false;
+  let firstError = '';
+  for (const item of entries) {
+    byOperator[item.opKey] = item;
+    if (item.networkError && !anyNetworkError) {
+      anyNetworkError = true;
+      firstError = item.error;
+    }
+  }
+
+  return {
+    ok: !anyNetworkError,
+    entries,
+    byOperator,
+    error: firstError
+  };
+}
+

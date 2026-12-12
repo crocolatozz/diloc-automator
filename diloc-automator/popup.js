@@ -24,6 +24,7 @@ let lastTabRefreshAt = 0;
 let refreshSeq = 0;
 let isSyncingFromStorage = false;
 let storedMacroRunning = false;
+let loadedMacroIsOnlineTemp = false;
 
 const fileLabel = document.getElementById('fileLabel');
 const statusCard = document.getElementById('statusCard');
@@ -159,6 +160,9 @@ function getEffectiveWebOperator() {
 function getResolvedFileOperator(cells) {
   const count = Array.isArray(cells) ? cells.length : 0;
   if (count <= 0) return '';
+  if (loadedMacroIsOnlineTemp && activePreset && PRESET_SHORT_LABELS[activePreset]) {
+    return activePreset;
+  }
   if (
     activePreset &&
     PRESET_SHORT_LABELS[activePreset] &&
@@ -187,21 +191,43 @@ function renderStatusCard(totalCells, fileOp, webOp) {
   fileTextEl.textContent = loadedFileName || 'macro.pmr';
   statusLineFile.title = loadedFileName || 'macro.pmr';
 
+  const expectedCount = Number(operatorStandardCounts[fileOp]) || 0;
+  const cells = groupSequenceIntoCells(loadedSequence);
+  const comp = typeof inspectMacroCompleteness === 'function'
+    ? inspectMacroCompleteness(cells, expectedCount)
+    : { isIncomplete: false, emptyCellCount: 0, isColumnMismatch: false };
+  const hasIncompleteWarn = Boolean(loadedMacroIsOnlineTemp && comp.isIncomplete);
+
   const isMatch = Boolean(webOp && fileOp && webOp === fileOp);
-  const opLabelText = `${PRESET_SHORT_LABELS[fileOp]} (${totalCells} data)`;
-  const opIcon = isMatch
+  let opLabelText = `${PRESET_SHORT_LABELS[fileOp]} (${totalCells} data)`;
+  if (hasIncompleteWarn) {
+    if (comp.isColumnMismatch && expectedCount > 0) {
+      opLabelText = `${PRESET_SHORT_LABELS[fileOp]} (${totalCells}/${expectedCount} data)`;
+    } else if (comp.emptyCellCount > 0) {
+      opLabelText = `${PRESET_SHORT_LABELS[fileOp]} (${totalCells} data · ${comp.emptyCellCount} kosong)`;
+    }
+  }
+
+  const opIcon = (isMatch && !hasIncompleteWarn)
     ? renderIcon('checkCircle', { className: 'icon-emerald', size: 13 })
     : renderIcon('warn', { className: 'icon-amber', size: 13 });
 
-  statusLineOp.classList.toggle('is-match', isMatch);
-  statusLineOp.classList.toggle('is-mismatch', !isMatch);
+  statusLineOp.classList.toggle('is-match', isMatch && !hasIncompleteWarn);
+  statusLineOp.classList.toggle('is-mismatch', !isMatch || hasIncompleteWarn);
   statusLineOp.innerHTML = `${opIcon}<span class="status-line-text"></span>`;
   statusLineOp.querySelector('.status-line-text').textContent = opLabelText;
-  statusLineOp.title = isMatch
-    ? `Cocok dengan tab aktif (${PRESET_SHORT_LABELS[webOp]})`
-    : (webOp
+
+  if (!isMatch) {
+    statusLineOp.title = webOp
       ? `Tab aktif ${PRESET_SHORT_LABELS[webOp]}, file untuk ${PRESET_SHORT_LABELS[fileOp]}`
-      : `Buka tab logsheet ${PRESET_SHORT_LABELS[fileOp]} untuk mengaktifkan Play`);
+      : `Buka tab logsheet ${PRESET_SHORT_LABELS[fileOp]} untuk mengaktifkan Play`;
+  } else if (hasIncompleteWarn) {
+    statusLineOp.title = comp.isColumnMismatch && expectedCount > 0
+      ? `Data belum lengkap: ${totalCells} dari ${expectedCount} kolom (tetap bisa dijalankan)`
+      : `Data memiliki ${comp.emptyCellCount} sel kosong (tetap bisa dijalankan)`;
+  } else {
+    statusLineOp.title = `Cocok dengan tab aktif (${PRESET_SHORT_LABELS[webOp]})`;
+  }
 }
 
 function updateClearFileButtonState(hasLoadedFile) {
@@ -469,7 +495,8 @@ function handleDroppedFile(file) {
 
       loadedSequence = result.savedMacro.sequence;
       loadedFileName = result.savedMacro.fileName;
-      macrosByPreset = result.macrosByPreset || {};
+      loadedMacroIsOnlineTemp = Boolean(result.savedMacro.isOnlineDbTemp);
+      macrosByPreset = result.macrosByPreset || macrosByPreset;
       operatorStandardCounts = normalizeStandardCounts(result.operatorStandardCounts, null, macrosByPreset);
       activePreset = result.activePreset;
       headerMeta = result.headerMeta || [];
@@ -525,6 +552,7 @@ async function sanitizeAndClearInvalidStoredMacro(data, stdCounts) {
 
   const saved = data.savedMacro;
   if (!saved || !Array.isArray(saved.sequence) || saved.sequence.length === 0) {
+    loadedMacroIsOnlineTemp = false;
     if (legacyCustom) {
       try {
         await chrome.storage.local.remove(['savedMacro', 'activePreset', 'headerMeta']);
@@ -533,17 +561,21 @@ async function sanitizeAndClearInvalidStoredMacro(data, stdCounts) {
     return false;
   }
 
+  const isOnlineTemp = Boolean(saved.isOnlineDbTemp);
   const seq = saved.sequence.map(step => ({
     ...step,
     key: step.key === ',' ? '.' : step.key
   }));
   const cells = groupSequenceIntoCells(seq);
   const hasAnyCounts = Number(stdCounts.operator1) > 0 || Number(stdCounts.operator2) > 0 || Number(stdCounts.operator3) > 0;
-  const resolvedOp = resolveStrictOperatorByCount(cells.length, stdCounts, saved.fileName);
+  const resolvedOp = isOnlineTemp
+    ? ((saved.onlineDbOperator && PRESET_SHORT_LABELS[saved.onlineDbOperator]) ? saved.onlineDbOperator : (saved.operatorKey || data.activePreset || ''))
+    : resolveStrictOperatorByCount(cells.length, stdCounts, saved.fileName);
 
-  if (legacyCustom || (hasAnyCounts && !resolvedOp)) {
+  if (legacyCustom || (!isOnlineTemp && hasAnyCounts && !resolvedOp)) {
     loadedSequence = null;
     loadedFileName = "";
+    loadedMacroIsOnlineTemp = false;
     activePreset = "";
     headerMeta = [];
     selectedCellIndices = [];
@@ -556,9 +588,16 @@ async function sanitizeAndClearInvalidStoredMacro(data, stdCounts) {
 
   loadedSequence = seq;
   loadedFileName = saved.fileName || "macro.pmr";
-  activePreset = (data.activePreset && PRESET_SHORT_LABELS[data.activePreset] && (!hasAnyCounts || Number(stdCounts[data.activePreset]) === cells.length))
-    ? data.activePreset
-    : (resolvedOp || saved.operatorKey || "");
+  loadedMacroIsOnlineTemp = isOnlineTemp;
+  if (isOnlineTemp) {
+    activePreset = (saved.onlineDbOperator && PRESET_SHORT_LABELS[saved.onlineDbOperator])
+      ? saved.onlineDbOperator
+      : ((data.activePreset && PRESET_SHORT_LABELS[data.activePreset]) ? data.activePreset : (resolvedOp || saved.operatorKey || ""));
+  } else {
+    activePreset = (data.activePreset && PRESET_SHORT_LABELS[data.activePreset] && (!hasAnyCounts || Number(stdCounts[data.activePreset]) === cells.length))
+      ? data.activePreset
+      : (resolvedOp || saved.operatorKey || "");
+  }
   return true;
 }
 
@@ -691,23 +730,29 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     if (changes.savedMacro) {
       const val = changes.savedMacro.newValue;
       if (val && Array.isArray(val.sequence) && val.sequence.length > 0) {
+        const isOnlineTemp = Boolean(val.isOnlineDbTemp);
         const cells = groupSequenceIntoCells(val.sequence);
         const hasAnyCounts = Number(operatorStandardCounts.operator1) > 0 || Number(operatorStandardCounts.operator2) > 0 || Number(operatorStandardCounts.operator3) > 0;
-        const resolved = resolveStrictOperatorByCount(cells.length, operatorStandardCounts, val.fileName) || (hasAnyCounts ? '' : (val.operatorKey || ''));
+        const resolved = isOnlineTemp
+          ? ((val.onlineDbOperator && PRESET_SHORT_LABELS[val.onlineDbOperator]) ? val.onlineDbOperator : (val.operatorKey || activePreset || ''))
+          : (resolveStrictOperatorByCount(cells.length, operatorStandardCounts, val.fileName) || (hasAnyCounts ? '' : (val.operatorKey || '')));
         if (resolved) {
           loadedSequence = val.sequence;
           loadedFileName = val.fileName || "macro.pmr";
+          loadedMacroIsOnlineTemp = isOnlineTemp;
           if (!changes.activePreset) {
             activePreset = resolved;
           }
         } else {
           loadedSequence = null;
           loadedFileName = "";
+          loadedMacroIsOnlineTemp = false;
           activePreset = "";
         }
       } else {
         loadedSequence = null;
         loadedFileName = "";
+        loadedMacroIsOnlineTemp = false;
         if (!changes.activePreset) {
           activePreset = "";
         }
@@ -808,6 +853,7 @@ async function performClearLoadedFile() {
   closeClearConfirmModal();
   loadedSequence = null;
   loadedFileName = "";
+  loadedMacroIsOnlineTemp = false;
   activePreset = "";
   headerMeta = [];
   selectedCellIndices = [];
@@ -1055,6 +1101,7 @@ if (toggleBtn) {
     fileName: loadedFileName,
     sourceLabel,
     expectedCellCount: cells.length,
+    isOnlineDbTemp: Boolean(loadedMacroIsOnlineTemp),
     selectedIndices: activeIndices,
     sequence: sequenceToRun
   }, tab.url);

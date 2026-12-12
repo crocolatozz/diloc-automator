@@ -2,6 +2,16 @@
 
 Semua perubahan penting pada proyek **DILOC Automator** (sebelumnya *PMR Web Runner*) dicatat dalam file ini.
 
+## [2.3.0] - 2026-12-12
+
+### Added
+- **Fitur Rahasia ONLINE DB Admin Mode di Mini Window Import (`import.html`, `import.js`, `icons.js`):** Menambahkan aktivasi **5x klik** beruntun pada ikon robot merah di pojok kiri atas (jeda maksimal `1000 ms`) untuk membuka mode **ONLINE DB** (badge kanan atas beralih ke `ONLINE DB`), menampilkan 3 kartu Explorer horizontal (`OPERATOR 1`, `OPERATOR 2`, `OPERATOR 3`) dengan ikon dokumen sudut terlipat (`onlineDoc`), membedakan kartu aktif vs muted (`disabled`) secara tegas, serta konfirmasi pemilihan 2 langkah melalui tombol **"Pilih file save dari online database"**.
+- **Pull-Only Firestore `diloc_admin_mode` & Inspeksi Data Aktual (`firebase-config.js`, `firestore-sync.js`):** Menambahkan konfigurasi koleksi `diloc_admin_mode` (`OPERATOR 1`–`OPERATOR 3`) dan parser read-only REST API v1 (`fetchOnlineDbOperatorCatalog`, `extractAdminSavePayloadFromFirestoreDoc`, `inspectOnlinePayloadStats`) yang mengevaluasi isi aktual dokumen Firestore—dokumen kosong/tidak ada otomatis men-disable kartu, sedangkan data ada yang kurang lengkap atau sebagian sel kosong tetap aktif dengan peringatan informatif tanpa crash.
+
+### Changed
+- **Sesi Sementara ONLINE DB & Reset Hanya Saat Play Tuntas 100% (`parser.js`, `randomizer.js`, `popup.js`, `options.js`, `content.js`):** Menambahkan mode import sementara (`isOnlineDbTemp`, `onlineDbAdminMode`) yang mempertahankan file/mode saat popup atau mini window ditutup-buka, pindah ke Options, maupun saat eksekusi dihentikan/kena rem, lalu otomatis mereset state Admin Mode dan menghapus file sementara hanya setelah eksekusi `Play` selesai tuntas 100% (`isFullSuccess`) tanpa mengubah `selectedCellsByPreset` maupun `macrosByPreset` milik pengguna; turut mengizinkan file parsial ONLINE DB yang cocok operatornya dijalankan aman di `content.js`.
+- **Sinkronisasi Versi `v2.3.0` (`manifest.json`, `popup.html`, `options.html`, `options.js`, `index.html`, `README.txt`, `README.md`, `CHANGELOG.md`):** Memperbarui nomor versi ke `2.3.0` dengan tetap menjaga utuh layout `v2.2.2` (lebar popup `300px` proporsional, tinggi dinamis `auto`, tab `Cell (0)` rata `1fr`, halaman Options utuh, dan footer `© 2026 — Developed by FIKRI`).
+
 ## [2.2.2] - 2026-11-25
 
 ### Changed

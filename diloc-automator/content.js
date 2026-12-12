@@ -651,8 +651,14 @@ function validatePageBeforeExecution(request, rowsPayload) {
   const fileColCount = Number(request.expectedCellCount) || (rowsPayload[0] ? rowsPayload[0].length : 0);
   const matchesTableTotal = ctx.tableColCount > 0 && fileColCount === ctx.tableColCount;
   const matchesTargetActive = ctx.activeColCount > 0 && fileColCount === ctx.activeColCount;
+  const allowsPartialOnlineDb = Boolean(
+    request.isOnlineDbTemp &&
+    ctx.tableColCount > 0 &&
+    fileColCount > 0 &&
+    fileColCount <= ctx.tableColCount
+  );
 
-  if (ctx.tableColCount > 0 && fileColCount > 0 && !matchesTableTotal && !matchesTargetActive) {
+  if (ctx.tableColCount > 0 && fileColCount > 0 && !matchesTableTotal && !matchesTargetActive && !allowsPartialOnlineDb) {
     return {
       title: "Jumlah Kolom Tidak Cocok",
       icon: "warn",
@@ -912,11 +918,28 @@ function formatRandomizerSummary(request) {
 
 async function autoResetSettingsAfterExecution() {
   try {
-    await chrome.storage.local.set({
+    const current = await chrome.storage.local.get(['onlineDbAdminMode', 'savedMacro']);
+    const isTempSession = Boolean(
+      (current && current.onlineDbAdminMode === true) ||
+      (current && current.savedMacro && current.savedMacro.isOnlineDbTemp === true)
+    );
+
+    const nextSettings = {
       randomMode: 'off',
       typingSpeedMs: 400,
       rowCount: 1
-    });
+    };
+
+    if (isTempSession) {
+      nextSettings.onlineDbAdminMode = false;
+      nextSettings.selectedCellIndices = [];
+    }
+
+    await chrome.storage.local.set(nextSettings);
+
+    if (isTempSession) {
+      await chrome.storage.local.remove(['savedMacro', 'activePreset', 'headerMeta', 'onlineDbAdminMode']);
+    }
   } catch (e) {}
 }
 

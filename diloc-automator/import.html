@@ -17,23 +17,27 @@
       background: #0b1120;
       color: #e2e8f0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
     }
 
     body {
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 16px 18px 12px;
-      gap: 12px;
+      padding: 12px 15px 10px;
+      gap: 9px;
+      min-width: 0;
     }
 
     .import-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding-bottom: 10px;
+      gap: 8px;
+      padding-bottom: 8px;
       border-bottom: 1px solid #1f2b3e;
+      flex-shrink: 0;
+      min-width: 0;
     }
 
     .import-title {
@@ -41,7 +45,7 @@
       align-items: center;
       gap: 8px;
       font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 700;
       letter-spacing: -0.02em;
       color: #f8fafc;
@@ -49,14 +53,48 @@
       min-width: 0;
     }
 
+    .robot-logo-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      margin: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      border-radius: 5px;
+      flex-shrink: 0;
+      transition: transform 0.1s ease;
+    }
+
+    .robot-logo-btn:active {
+      transform: scale(0.92);
+    }
+
+    .robot-logo-btn:focus-visible {
+      outline: 2px solid #38bdf8;
+      outline-offset: 2px;
+    }
+
     .import-badge {
-      font-size: 10.5px;
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 10px;
       font-weight: 700;
       padding: 2px 8px;
       border-radius: 99px;
       background: rgba(16, 185, 129, 0.14);
       border: 1px solid rgba(52, 211, 153, 0.45);
       color: #34d399;
+      flex-shrink: 0;
+      white-space: nowrap;
+      transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .import-badge.is-online-db {
+      background: rgba(14, 165, 233, 0.18);
+      border-color: rgba(56, 189, 248, 0.58);
+      color: #38bdf8;
+      letter-spacing: 0.02em;
     }
 
     .svg-icon {
@@ -68,22 +106,29 @@
     }
 
     .icon-emerald { color: #34d399; }
+    .icon-amber { color: #fbbf24; }
     .icon-rose { color: #fb7185; }
+    .icon-sky { color: #38bdf8; }
 
     .drop-zone {
       flex: 1;
+      min-height: 0;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      padding: 22px 16px;
+      padding: 18px 14px;
       background: #111827;
       border: 2px dashed #475569;
       border-radius: 12px;
       cursor: pointer;
       text-align: center;
       transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
+    }
+
+    .drop-zone[hidden] {
+      display: none !important;
     }
 
     .drop-zone:hover,
@@ -98,8 +143,8 @@
     }
 
     .drop-icon-wrap {
-      width: 44px;
-      height: 44px;
+      width: 42px;
+      height: 42px;
       border-radius: 12px;
       background: rgba(16, 185, 129, 0.14);
       border: 1px solid rgba(52, 211, 153, 0.35);
@@ -111,44 +156,231 @@
 
     .drop-title {
       font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 700;
       letter-spacing: -0.02em;
       color: #f1f5f9;
     }
 
     .drop-sub {
-      font-size: 11.5px;
+      font-size: 11px;
       color: #94a3b8;
-      line-height: 1.45;
+      line-height: 1.42;
     }
 
     input[type="file"] {
       display: none;
     }
 
-    .import-status {
-      min-height: 34px;
-      height: auto;
-      padding: 8px 10px;
-      border-radius: 8px;
-      font-size: 11.5px;
+    /* ONLINE DB Finder/Explorer View */
+    .online-db-panel {
+      flex: 1;
+      min-height: 0;
+      min-width: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .online-db-panel[hidden] {
+      display: none !important;
+    }
+
+    .online-op-grid {
+      flex: 1;
+      min-height: 0;
+      min-width: 0;
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .online-op-card {
+      position: relative;
+      min-width: 0;
+      width: 100%;
+      padding: 10px 6px 8px;
+      border-radius: 10px;
+      border: 1.5px solid #283548;
+      background: #111827;
+      color: #e2e8f0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      cursor: pointer;
+      text-align: center;
+      transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.14s ease, opacity 0.16s ease;
+    }
+
+    .online-op-card:hover:not(:disabled) {
+      border-color: #38bdf8;
+      background: rgba(14, 165, 233, 0.1);
+      transform: translateY(-1px);
+    }
+
+    .online-op-card:focus-visible {
+      outline: 2.5px solid #38bdf8;
+      outline-offset: 1px;
+    }
+
+    .online-op-card.is-selected:not(:disabled) {
+      border-color: #34d399;
+      background: rgba(16, 185, 129, 0.14);
+      box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.32);
+    }
+
+    .online-op-card.is-muted,
+    .online-op-card:disabled {
+      opacity: 0.4;
+      background: #0c1322;
+      border-color: #1a2436;
+      color: #64748b;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    .online-op-doc-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 9px;
+      background: rgba(56, 189, 248, 0.1);
+      color: #38bdf8;
+      flex-shrink: 0;
+      transition: background-color 0.16s ease, color 0.16s ease;
+    }
+
+    .online-op-card.is-selected:not(:disabled) .online-op-doc-wrap {
+      background: rgba(16, 185, 129, 0.18);
+      color: #34d399;
+    }
+
+    .online-op-card.is-muted .online-op-doc-wrap,
+    .online-op-card:disabled .online-op-doc-wrap {
+      background: rgba(100, 116, 139, 0.1);
+      color: #64748b;
+    }
+
+    .online-op-name {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #f1f5f9;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .online-op-card.is-muted .online-op-name,
+    .online-op-card:disabled .online-op-name {
+      color: #64748b;
+    }
+
+    .online-op-meta {
+      font-size: 9.5px;
       font-weight: 600;
-      line-height: 1.4;
+      line-height: 1.2;
+      color: #94a3b8;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .online-op-card.is-incomplete:not(:disabled) .online-op-meta {
+      color: #fbbf24;
+    }
+
+    .online-op-card.is-selected:not(:disabled) .online-op-meta {
+      color: #a7f3d0;
+    }
+
+    .online-select-btn {
+      width: 100%;
+      min-height: 34px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      background: #0284c7;
+      color: #ffffff;
+      font-size: 11.5px;
+      font-weight: 700;
+      line-height: 1.2;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      flex-shrink: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: background-color 0.16s ease, opacity 0.16s ease;
+    }
+
+    .online-select-btn:hover:not(:disabled) {
+      background: #0369a1;
+    }
+
+    .online-select-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .online-select-btn:focus-visible {
+      outline: 2.5px solid #38bdf8;
+      outline-offset: 2px;
+    }
+
+    .import-status {
+      min-height: 32px;
+      height: auto;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.35;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 7px;
+      gap: 6px;
       background: #111827;
       border: 1px solid #1f2b3e;
       color: #94a3b8;
       text-align: center;
+      flex-shrink: 0;
+      min-width: 0;
+    }
+
+    .import-status span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
     }
 
     .import-status.is-ok {
       background: rgba(22, 163, 74, 0.16);
       border-color: rgba(74, 222, 128, 0.45);
       color: #86efac;
+    }
+
+    .import-status.is-warn {
+      background: rgba(217, 119, 6, 0.18);
+      border-color: rgba(245, 158, 11, 0.5);
+      color: #fde68a;
     }
 
     .import-status.is-error {
@@ -160,7 +392,7 @@
     }
 
     .import-status.is-error .svg-icon {
-      margin-top: 2px;
+      margin-top: 1px;
     }
 
     .footer-credit {
@@ -168,16 +400,19 @@
       font-size: 10px;
       color: #64748b;
       letter-spacing: 0.2px;
+      flex-shrink: 0;
     }
   </style>
 </head>
 <body>
   <header class="import-header">
     <h1 class="import-title">
-      <span data-icon="robotRed" data-icon-size="20"></span>
+      <button type="button" id="robotLogoBtn" class="robot-logo-btn" aria-label="DILOC Automator">
+        <span data-icon="robotRed" data-icon-size="20"></span>
+      </button>
       <span>DILOC Automator — Import</span>
     </h1>
-    <span class="import-badge">.PMR / .JSON</span>
+    <span id="importBadge" class="import-badge">.PMR / .JSON</span>
   </header>
 
   <label for="importFileInput" id="dropZone" class="drop-zone" tabindex="0" aria-label="Pilih atau Drop file .pmr atau .json">
@@ -188,6 +423,36 @@
     <span class="drop-sub">Mendukung format log mentah <b>.pmr</b> (PyMacroRecord), <b>.json</b> (PMR Editor), serta preset native DILOC Automator</span>
   </label>
   <input type="file" id="importFileInput" accept=".pmr,.json" />
+
+  <section id="onlineDbPanel" class="online-db-panel" aria-label="Database Save Operator Online" hidden>
+    <div id="onlineOpGrid" class="online-op-grid">
+      <button type="button" class="online-op-card is-muted" data-op-key="operator1" disabled>
+        <span class="online-op-doc-wrap">
+          <span data-icon="onlineDoc" data-icon-size="34"></span>
+        </span>
+        <span class="online-op-name">OPERATOR 1</span>
+        <span class="online-op-meta">Memuat...</span>
+      </button>
+      <button type="button" class="online-op-card is-muted" data-op-key="operator2" disabled>
+        <span class="online-op-doc-wrap">
+          <span data-icon="onlineDoc" data-icon-size="34"></span>
+        </span>
+        <span class="online-op-name">OPERATOR 2</span>
+        <span class="online-op-meta">Memuat...</span>
+      </button>
+      <button type="button" class="online-op-card is-muted" data-op-key="operator3" disabled>
+        <span class="online-op-doc-wrap">
+          <span data-icon="onlineDoc" data-icon-size="34"></span>
+        </span>
+        <span class="online-op-name">OPERATOR 3</span>
+        <span class="online-op-meta">Memuat...</span>
+      </button>
+    </div>
+    <button type="button" id="selectOnlineSaveBtn" class="online-select-btn" disabled>
+      <span data-icon="download" data-icon-size="14"></span>
+      <span>Pilih file save dari online database</span>
+    </button>
+  </section>
 
   <div id="importStatus" class="import-status" role="status" aria-live="polite">
     <span>Pilih file .pmr / .json dari komputer Anda</span>

@@ -21,6 +21,7 @@ let lastCells = [];
 let lastPreviewResults = [];
 let isMacroRunning = false;
 let isSyncingFromStorage = false;
+let loadedMacroIsOnlineTemp = false;
 
 const PRESET_NAMES = {
   operator1: "Operator 1",
@@ -65,7 +66,7 @@ function getExtensionVersion() {
       }
     }
   } catch (e) {}
-  return '2.2.2';
+  return '2.3.0';
 }
 
 function syncOptionsVersionBadge() {
@@ -333,6 +334,14 @@ function syncToolbarState() {
   }
 }
 
+function escapeBannerHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 function renderMismatchBanner(totalCells) {
   if (!presetMismatchBanner) return;
   if (
@@ -347,15 +356,27 @@ function renderMismatchBanner(totalCells) {
   }
 
   const expectedCount = Number(operatorStandardCounts[activePreset]) || 0;
-  if (expectedCount <= 0 || totalCells === expectedCount) {
-    presetMismatchBanner.hidden = true;
-    presetMismatchBanner.innerHTML = '';
+  const safeName = escapeBannerHtml(loadedFileName || 'macro.pmr');
+  if (expectedCount > 0 && totalCells !== expectedCount) {
+    presetMismatchBanner.innerHTML =
+      `${renderIcon('warn', { size: 17 })}<span>Peringatan selisih kolom: File <b>${safeName}</b> memiliki <b>${totalCells} data</b>, sedangkan <b>${PRESET_NAMES[activePreset]} (${expectedCount} data)</b> membutuhkan <b>${expectedCount} parameter</b>.</span>`;
+    presetMismatchBanner.hidden = false;
     return;
   }
 
-  presetMismatchBanner.innerHTML =
-    `${renderIcon('warn', { size: 17 })}<span>Peringatan selisih kolom: File <b>${loadedFileName}</b> memiliki <b>${totalCells} data</b>, sedangkan <b>${PRESET_NAMES[activePreset]} (${expectedCount} data)</b> membutuhkan <b>${expectedCount} parameter</b>.</span>`;
-  presetMismatchBanner.hidden = false;
+  if (loadedMacroIsOnlineTemp && typeof inspectMacroCompleteness === 'function') {
+    const cells = groupSequenceIntoCells(loadedSequence);
+    const comp = inspectMacroCompleteness(cells, expectedCount);
+    if (comp.emptyCellCount > 0) {
+      presetMismatchBanner.innerHTML =
+        `${renderIcon('warn', { size: 17 })}<span>Peringatan data belum lengkap: File <b>${safeName}</b> memiliki <b>${comp.emptyCellCount} sel kosong</b> dari <b>${totalCells} parameter</b> (tetap dapat ditinjau &amp; dijalankan).</span>`;
+      presetMismatchBanner.hidden = false;
+      return;
+    }
+  }
+
+  presetMismatchBanner.hidden = true;
+  presetMismatchBanner.innerHTML = '';
 }
 
 function renderEmptyTableCell(wrapper, reasonType) {
@@ -776,7 +797,8 @@ if (macroFileOptions) {
         loadedSequence = result.savedMacro.sequence;
         loadedFileName = result.savedMacro.fileName;
         loadedFileImportedAt = result.savedMacro.importedAt || '';
-        macrosByPreset = result.macrosByPreset || {};
+        loadedMacroIsOnlineTemp = Boolean(result.savedMacro.isOnlineDbTemp);
+        macrosByPreset = result.macrosByPreset || macrosByPreset;
         operatorStandardCounts = normalizeStandardCounts(result.operatorStandardCounts, null, macrosByPreset);
         activePreset = result.activePreset;
         headerMeta = result.headerMeta || [];
@@ -917,7 +939,7 @@ async function buildNativeExportPayload() {
   const storedPreset = (storageData && typeof storageData.activePreset === 'string')
     ? storageData.activePreset
     : activePreset;
-  const resolvedOpKey = (storedPreset && PRESET_NAMES[storedPreset] && Number(stdCounts[storedPreset]) === cells.length)
+  const resolvedOpKey = (storedPreset && PRESET_NAMES[storedPreset] && ((savedMacro && savedMacro.isOnlineDbTemp) || Number(stdCounts[storedPreset]) === cells.length))
     ? storedPreset
     : (resolveStrictOperatorByCount(cells.length, stdCounts, fileName) || getPresetStorageKey(storedPreset));
   const opLapNum = resolvedOpKey === 'operator2' ? 2 : (resolvedOpKey === 'operator3' ? 3 : 1);
@@ -1050,6 +1072,7 @@ async function performClearLoadedFile() {
   loadedSequence = [];
   loadedFileName = '';
   loadedFileImportedAt = '';
+  loadedMacroIsOnlineTemp = false;
   activePreset = '';
   headerMeta = [];
   selectedSet = new Set();
@@ -1197,13 +1220,17 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     if (changes.savedMacro) {
       const val = changes.savedMacro.newValue;
       if (val && Array.isArray(val.sequence) && val.sequence.length > 0) {
+        const isOnlineTemp = Boolean(val.isOnlineDbTemp);
         const cells = groupSequenceIntoCells(val.sequence);
         const hasAnyCounts = Number(operatorStandardCounts.operator1) > 0 || Number(operatorStandardCounts.operator2) > 0 || Number(operatorStandardCounts.operator3) > 0;
-        const resolved = resolveStrictOperatorByCount(cells.length, operatorStandardCounts, val.fileName) || (hasAnyCounts ? '' : (val.operatorKey || ''));
+        const resolved = isOnlineTemp
+          ? ((val.onlineDbOperator && PRESET_SHORT_LABELS[val.onlineDbOperator]) ? val.onlineDbOperator : (val.operatorKey || activePreset || ''))
+          : (resolveStrictOperatorByCount(cells.length, operatorStandardCounts, val.fileName) || (hasAnyCounts ? '' : (val.operatorKey || '')));
         if (resolved) {
           loadedSequence = val.sequence;
           loadedFileName = val.fileName || 'macro.pmr';
           loadedFileImportedAt = val.importedAt || '';
+          loadedMacroIsOnlineTemp = isOnlineTemp;
           if (!changes.activePreset) {
             activePreset = resolved;
           }
@@ -1211,11 +1238,13 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
           loadedSequence = [];
           loadedFileName = '';
           loadedFileImportedAt = '';
+          loadedMacroIsOnlineTemp = false;
         }
       } else {
         loadedSequence = [];
         loadedFileName = '';
         loadedFileImportedAt = '';
+        loadedMacroIsOnlineTemp = false;
         if (!changes.activePreset) {
           activePreset = '';
         }
@@ -1315,15 +1344,25 @@ document.addEventListener('DOMContentLoaded', async () => {
   const hasAnyCounts = Number(operatorStandardCounts.operator1) > 0 || Number(operatorStandardCounts.operator2) > 0 || Number(operatorStandardCounts.operator3) > 0;
   let hasValidMacro = false;
   if (!legacyCustom && data.savedMacro && Array.isArray(data.savedMacro.sequence) && data.savedMacro.sequence.length > 0) {
+    const isOnlineTemp = Boolean(data.savedMacro.isOnlineDbTemp);
     const cells = groupSequenceIntoCells(data.savedMacro.sequence);
-    const resolved = resolveStrictOperatorByCount(cells.length, operatorStandardCounts, data.savedMacro.fileName);
+    const resolved = isOnlineTemp
+      ? ((data.savedMacro.onlineDbOperator && PRESET_SHORT_LABELS[data.savedMacro.onlineDbOperator]) ? data.savedMacro.onlineDbOperator : (data.savedMacro.operatorKey || data.activePreset || ''))
+      : resolveStrictOperatorByCount(cells.length, operatorStandardCounts, data.savedMacro.fileName);
     if (resolved || !hasAnyCounts) {
       loadedSequence = data.savedMacro.sequence;
       loadedFileName = data.savedMacro.fileName || 'macro.pmr';
       loadedFileImportedAt = data.savedMacro.importedAt || '';
-      activePreset = (data.activePreset && PRESET_SHORT_LABELS[data.activePreset] && (!hasAnyCounts || operatorStandardCounts[data.activePreset] === cells.length))
-        ? data.activePreset
-        : (resolved || data.savedMacro.operatorKey || '');
+      loadedMacroIsOnlineTemp = isOnlineTemp;
+      if (isOnlineTemp) {
+        activePreset = (data.savedMacro.onlineDbOperator && PRESET_SHORT_LABELS[data.savedMacro.onlineDbOperator])
+          ? data.savedMacro.onlineDbOperator
+          : ((data.activePreset && PRESET_SHORT_LABELS[data.activePreset]) ? data.activePreset : (resolved || data.savedMacro.operatorKey || ''));
+      } else {
+        activePreset = (data.activePreset && PRESET_SHORT_LABELS[data.activePreset] && (!hasAnyCounts || operatorStandardCounts[data.activePreset] === cells.length))
+          ? data.activePreset
+          : (resolved || data.savedMacro.operatorKey || '');
+      }
       hasValidMacro = true;
     }
   }
@@ -1332,6 +1371,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     loadedSequence = [];
     loadedFileName = '';
     loadedFileImportedAt = '';
+    loadedMacroIsOnlineTemp = false;
     activePreset = '';
     try {
       await chrome.storage.local.remove(['savedMacro', 'activePreset', 'headerMeta', 'fileSourceType']);

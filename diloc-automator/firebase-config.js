@@ -10,5 +10,11 @@ const DILOC_FIREBASE_CONFIG = {
     operator1: 'oplap_1',
     operator2: 'oplap_2',
     operator3: 'oplap_3'
+  },
+  adminCollectionName: 'diloc_admin_mode',
+  adminDocMap: {
+    operator1: 'OPERATOR 1',
+    operator2: 'OPERATOR 2',
+    operator3: 'OPERATOR 3'
   }
 };

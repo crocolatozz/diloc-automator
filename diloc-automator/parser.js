@@ -496,9 +496,36 @@ function formatRejectedFileMessage(readCount, standardCounts) {
   return `File ditolak (tidak termuat): terbaca ${readCount} data. Hanya mendukung standar ${parts.join(', ')}.`;
 }
 
-function buildMacroRecord(fileName, sequence, operatorKey = '', importedAt = '') {
-  const cells = groupSequenceIntoCells(sequence);
+function inspectMacroCompleteness(cells, expectedCount = 0) {
+  const list = Array.isArray(cells) ? cells : [];
+  const totalCells = list.length;
+  let emptyCellCount = 0;
+  for (const cell of list) {
+    if (!cell) {
+      emptyCellCount += 1;
+      continue;
+    }
+    if (!cell.isDropdownArrow && String(cell.rawValue ?? '').trim() === '') {
+      emptyCellCount += 1;
+    }
+  }
+  const nonEmptyCellCount = Math.max(0, totalCells - emptyCellCount);
+  const exp = Number(expectedCount) || 0;
+  const isColumnMismatch = exp > 0 && totalCells !== exp;
+  const isIncomplete = totalCells > 0 && (emptyCellCount > 0 || isColumnMismatch);
   return {
+    totalCells,
+    expectedCount: exp,
+    emptyCellCount,
+    nonEmptyCellCount,
+    isColumnMismatch,
+    isIncomplete
+  };
+}
+
+function buildMacroRecord(fileName, sequence, operatorKey = '', importedAt = '', extras = null) {
+  const cells = groupSequenceIntoCells(sequence);
+  const record = {
     fileName: String(fileName || 'macro.pmr'),
     sequence: Array.isArray(sequence) ? sequence : [],
     cellValues: cells.map(c => c.rawValue),
@@ -506,9 +533,13 @@ function buildMacroRecord(fileName, sequence, operatorKey = '', importedAt = '')
     operatorKey: operatorKey || '',
     importedAt: importedAt || new Date().toISOString()
   };
+  if (extras && typeof extras === 'object') {
+    Object.assign(record, extras);
+  }
+  return record;
 }
 
-function validateNativePresetCellEntries(rawData) {
+function validateNativePresetCellEntries(rawData, allowRelaxedValues = false) {
   if (!Array.isArray(rawData.cells) || rawData.cells.length === 0) {
     const err = new Error('File JSON preset tidak valid: properti "cells" harus berupa array tidak kosong.');
     err.code = 'STRICT_OPERATOR_MISMATCH';
@@ -519,7 +550,15 @@ function validateNativePresetCellEntries(rawData) {
     typeof val === 'string' || (typeof val === 'number' && !Number.isNaN(val));
 
   for (let i = 0; i < rawData.cells.length; i++) {
-    const item = rawData.cells[i];
+    let item = rawData.cells[i];
+    if (allowRelaxedValues && (typeof item === 'string' || typeof item === 'number')) {
+      rawData.cells[i] = { index: i, value: String(item) };
+      continue;
+    }
+    if (allowRelaxedValues && (item === null || item === undefined)) {
+      rawData.cells[i] = { index: i, value: '' };
+      continue;
+    }
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
       const err = new Error(`File JSON preset rusak pada sel ke-${i + 1}: format item tidak valid.`);
       err.code = 'STRICT_OPERATOR_MISMATCH';
@@ -532,31 +571,47 @@ function validateNativePresetCellEntries(rawData) {
 
     if (hasValueProp) {
       if (!isValidCellValueType(item.value)) {
-        const err = new Error(`File JSON preset rusak pada sel ke-${i + 1}: tipe "value" tidak valid.`);
-        err.code = 'STRICT_OPERATOR_MISMATCH';
-        throw err;
+        if (allowRelaxedValues && (item.value === null || item.value === undefined)) {
+          item.value = '';
+        } else {
+          const err = new Error(`File JSON preset rusak pada sel ke-${i + 1}: tipe "value" tidak valid.`);
+          err.code = 'STRICT_OPERATOR_MISMATCH';
+          throw err;
+        }
+      } else {
+        item.value = String(item.value);
       }
-      item.value = String(item.value);
     } else if (hasValProp) {
       if (!isValidCellValueType(item.val)) {
-        const err = new Error(`File JSON preset rusak pada sel ke-${i + 1}: tipe "val" tidak valid.`);
-        err.code = 'STRICT_OPERATOR_MISMATCH';
-        throw err;
+        if (allowRelaxedValues && (item.val === null || item.val === undefined)) {
+          item.val = '';
+        } else {
+          const err = new Error(`File JSON preset rusak pada sel ke-${i + 1}: tipe "val" tidak valid.`);
+          err.code = 'STRICT_OPERATOR_MISMATCH';
+          throw err;
+        }
+      } else {
+        item.val = String(item.val);
       }
-      item.val = String(item.val);
     } else if (hasArrowProp) {
       if (typeof item.arrowIndex !== 'number' || Number.isNaN(item.arrowIndex) || item.arrowIndex < 1) {
-        const err = new Error(`File JSON preset rusak pada sel ke-${i + 1}: "arrowIndex" tidak valid.`);
-        err.code = 'STRICT_OPERATOR_MISMATCH';
-        throw err;
+        if (allowRelaxedValues) {
+          item.value = '';
+        } else {
+          const err = new Error(`File JSON preset rusak pada sel ke-${i + 1}: "arrowIndex" tidak valid.`);
+          err.code = 'STRICT_OPERATOR_MISMATCH';
+          throw err;
+        }
       }
+    } else if (allowRelaxedValues) {
+      item.value = '';
     } else {
       const err = new Error(`File JSON preset tidak lengkap pada sel ke-${i + 1}: properti "value" tidak ditemukan.`);
       err.code = 'STRICT_OPERATOR_MISMATCH';
       throw err;
     }
 
-    if (item.index !== undefined && (!Number.isInteger(item.index) || item.index < 0 || item.index >= rawData.cells.length)) {
+    if (!allowRelaxedValues && item.index !== undefined && (!Number.isInteger(item.index) || item.index < 0 || item.index >= rawData.cells.length)) {
       const err = new Error(`File JSON preset rusak pada sel ke-${i + 1}: indeks sel tidak valid.`);
       err.code = 'STRICT_OPERATOR_MISMATCH';
       throw err;
@@ -574,7 +629,7 @@ function validateNativePresetCellEntries(rawData) {
 }
 
 function validateNativePresetStructure(rawData, standardCounts) {
-  validateNativePresetCellEntries(rawData);
+  validateNativePresetCellEntries(rawData, false);
 
   if (rawData.opLap !== undefined && rawData.opLap !== null) {
     const opNum = Number(rawData.opLap);
@@ -607,16 +662,21 @@ function matchOperatorAgainstCounts(totalCells, standardCounts, isNativePreset, 
   return resolveStrictOperatorByCount(totalCells, standardCounts, fileName);
 }
 
-async function persistImportedMacroFile(fileName, rawData) {
+async function persistImportedMacroFile(fileName, rawData, options = {}) {
+  const isOnlineDbTemp = Boolean(options && options.isOnlineDbTemp);
+  const forcedOperatorKey = (options && options.forcedOperatorKey && PRESET_SHORT_LABELS[options.forcedOperatorKey])
+    ? options.forcedOperatorKey
+    : '';
+
   const isNativePreset = Boolean(
     rawData &&
     typeof rawData === 'object' &&
     !Array.isArray(rawData) &&
-    rawData.format === 'diloc-automator-preset'
+    (rawData.format === 'diloc-automator-preset' || (isOnlineDbTemp && Array.isArray(rawData.cells)))
   );
 
   if (isNativePreset) {
-    validateNativePresetCellEntries(rawData);
+    validateNativePresetCellEntries(rawData, isOnlineDbTemp);
   }
 
   const parsedSeq = parsePMRData(rawData);
@@ -624,30 +684,45 @@ async function persistImportedMacroFile(fileName, rawData) {
   const totalCells = cells.length;
 
   let standardCounts = await getStandardOperatorCountsFromStorage();
-  let matchedOp = (parsedSeq.length > 0 && totalCells > 0)
-    ? matchOperatorAgainstCounts(totalCells, standardCounts, isNativePreset, rawData, fileName)
-    : '';
+  let matchedOp = '';
 
-  // Auto-sync safety net: jika cache belum terisi atau jumlah kolom belum cocok, pull 1x dari Cloud Firestore sebelum menolak
-  if (parsedSeq.length > 0 && totalCells > 0 && !matchedOp && typeof syncMasterParametersFromFirestore === 'function') {
-    const syncRes = await syncMasterParametersFromFirestore();
-    if (syncRes && syncRes.counts) {
-      standardCounts = syncRes.counts;
-    } else {
-      standardCounts = await getStandardOperatorCountsFromStorage();
+  if (isOnlineDbTemp && forcedOperatorKey) {
+    matchedOp = forcedOperatorKey;
+  } else {
+    matchedOp = (parsedSeq.length > 0 && totalCells > 0)
+      ? matchOperatorAgainstCounts(totalCells, standardCounts, isNativePreset, rawData, fileName)
+      : '';
+
+    // Auto-sync safety net: jika cache belum terisi atau jumlah kolom belum cocok, pull 1x dari Cloud Firestore sebelum menolak
+    if (parsedSeq.length > 0 && totalCells > 0 && !matchedOp && typeof syncMasterParametersFromFirestore === 'function') {
+      const syncRes = await syncMasterParametersFromFirestore();
+      if (syncRes && syncRes.counts) {
+        standardCounts = syncRes.counts;
+      } else {
+        standardCounts = await getStandardOperatorCountsFromStorage();
+      }
+      matchedOp = matchOperatorAgainstCounts(totalCells, standardCounts, isNativePreset, rawData, fileName);
     }
-    matchedOp = matchOperatorAgainstCounts(totalCells, standardCounts, isNativePreset, rawData, fileName);
+
+    if (isNativePreset) {
+      validateNativePresetStructure(rawData, standardCounts);
+    }
+
+    if (parsedSeq.length === 0 || totalCells === 0 || !matchedOp) {
+      const err = new Error(formatRejectedFileMessage(totalCells, standardCounts));
+      err.code = 'STRICT_OPERATOR_MISMATCH';
+      err.readCount = totalCells;
+      err.standardCounts = standardCounts;
+      throw err;
+    }
   }
 
-  if (isNativePreset) {
-    validateNativePresetStructure(rawData, standardCounts);
-  }
+  const expectedCount = Number(standardCounts && standardCounts[matchedOp]) || 0;
+  const completeness = inspectMacroCompleteness(cells, expectedCount);
 
-  if (parsedSeq.length === 0 || totalCells === 0 || !matchedOp) {
-    const err = new Error(formatRejectedFileMessage(totalCells, standardCounts));
+  if (isOnlineDbTemp && (parsedSeq.length === 0 || totalCells === 0 || completeness.nonEmptyCellCount === 0)) {
+    const err = new Error(`File save ${PRESET_SHORT_LABELS[matchedOp] || matchedOp} di ONLINE DB kosong atau tidak memiliki isi data.`);
     err.code = 'STRICT_OPERATOR_MISMATCH';
-    err.readCount = totalCells;
-    err.standardCounts = standardCounts;
     throw err;
   }
 
@@ -656,7 +731,8 @@ async function persistImportedMacroFile(fileName, rawData) {
     'selectedCellIndices',
     'activePreset',
     'macrosByPreset',
-    'randomRange'
+    'randomRange',
+    'onlineDbAdminMode'
   ]);
 
   const existingByPreset = (existing.selectedCellsByPreset && typeof existing.selectedCellsByPreset === 'object')
@@ -664,6 +740,7 @@ async function persistImportedMacroFile(fileName, rawData) {
     : {};
 
   if (
+    !isOnlineDbTemp &&
     Object.keys(existingByPreset).length === 0 &&
     Array.isArray(existing.selectedCellIndices) &&
     existing.selectedCellIndices.length > 0 &&
@@ -685,11 +762,60 @@ async function persistImportedMacroFile(fileName, rawData) {
     }
   }
 
-  const macroRecord = buildMacroRecord(fileName, parsedSeq, matchedOp, new Date().toISOString());
-  existingMacrosByPreset[matchedOp] = macroRecord;
+  const macroExtras = isOnlineDbTemp
+    ? {
+        isOnlineDbTemp: true,
+        onlineDbOperator: matchedOp,
+        isIncomplete: completeness.isIncomplete,
+        emptyCellCount: completeness.emptyCellCount,
+        expectedCount
+      }
+    : null;
+
+  const macroRecord = buildMacroRecord(fileName, parsedSeq, matchedOp, new Date().toISOString(), macroExtras);
+  if (!isOnlineDbTemp) {
+    existingMacrosByPreset[matchedOp] = macroRecord;
+  }
 
   let restoredForPreset;
-  if (isNativePreset) {
+  if (isOnlineDbTemp) {
+    if (Array.isArray(existingByPreset[matchedOp])) {
+      restoredForPreset = existingByPreset[matchedOp].filter(idx => {
+        if (idx < 0 || idx >= totalCells) return false;
+        const metaAllowed = typeof isMetaRandomizableAllowed === 'function'
+          ? isMetaRandomizableAllowed(resolvedMeta[idx] || null)
+          : true;
+        return Boolean(cells[idx] && cells[idx].isRandomizable && metaAllowed);
+      });
+    } else if (isNativePreset) {
+      const checkedIndices = [];
+      rawData.cells.forEach((item, arrayIdx) => {
+        const idx = (item && typeof item.index === 'number' && Number.isInteger(item.index))
+          ? item.index
+          : arrayIdx;
+        const meta = resolvedMeta[idx] || null;
+        const metaAllowed = typeof isMetaRandomizableAllowed === 'function'
+          ? isMetaRandomizableAllowed(meta)
+          : true;
+        if (
+          idx >= 0 &&
+          idx < totalCells &&
+          item &&
+          item.checked === true &&
+          cells[idx] &&
+          cells[idx].isRandomizable &&
+          metaAllowed &&
+          !checkedIndices.includes(idx)
+        ) {
+          checkedIndices.push(idx);
+        }
+      });
+      checkedIndices.sort((a, b) => a - b);
+      restoredForPreset = checkedIndices;
+    } else {
+      restoredForPreset = [];
+    }
+  } else if (isNativePreset) {
     const checkedIndices = [];
     rawData.cells.forEach((item, arrayIdx) => {
       const idx = (item && typeof item.index === 'number' && Number.isInteger(item.index))
@@ -729,16 +855,23 @@ async function persistImportedMacroFile(fileName, rawData) {
 
   const storagePayload = {
     savedMacro: macroRecord,
-    macrosByPreset: existingMacrosByPreset,
     activePreset: matchedOp,
     headerMeta: resolvedMeta,
-    selectedCellsByPreset: existingByPreset,
     selectedCellIndices: restoredForPreset,
     operatorStandardCounts: standardCounts,
     macroRunning: false
   };
 
-  if (isNativePreset) {
+  if (!isOnlineDbTemp) {
+    storagePayload.macrosByPreset = existingMacrosByPreset;
+    storagePayload.selectedCellsByPreset = existingByPreset;
+  }
+
+  if (isOnlineDbTemp) {
+    storagePayload.onlineDbAdminMode = true;
+  }
+
+  if (!isOnlineDbTemp && isNativePreset) {
     storagePayload.randomMode = restoredForPreset.length > 0 ? 'selected' : 'off';
     if (restoredForPreset.length > 0) {
       const curRange = parseInt(existing.randomRange, 10);
@@ -756,7 +889,9 @@ async function persistImportedMacroFile(fileName, rawData) {
   return {
     ...storagePayload,
     isNativePreset,
+    isOnlineDbTemp,
     operatorKey: matchedOp,
-    totalCells
+    totalCells,
+    completeness
   };
 }

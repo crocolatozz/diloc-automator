@@ -1,5 +1,5 @@
 ====================================================
-DILOC AUTOMATOR v2.2.2 — BROWSER EXTENSION
+DILOC AUTOMATOR v2.3.0 — BROWSER EXTENSION
 ====================================================
 
 Cara Install / Update (Load Unpacked):
@@ -10,9 +10,9 @@ Cara Install / Update (Load Unpacked):
 3. Aktifkan toggle "Developer mode" (Mode pengembang) di pojok kanan atas.
 4. Klik tombol "Load unpacked" (Muat yang belum dibuka kemasannya) dan pilih folder hasil ekstrak (atau klik ikon Reload jika menimpa folder lama).
 
-Pembaruan v2.2.2 (Patch Update):
-- Mengunci lebar popup fixed 300px anti-reflow dengan skala proporsional (~0.88x), tinggi dinamis (auto), dan jarak vertikal terpusat (flex gap) agar konsisten saat kosong maupun saat file termuat, menyederhanakan Status Card (tanpa timestamp), mengunci kecepatan eksekusi pada Normal (400 ms), menyamakan ukuran font & tinggi tombol Play/Stop dengan Setting Sel & Preset Operator, meratakan grid 3 tab Randomize (Off, All, Cell (n)), serta mengunci pil v2.2.2 menempel tepat di kanan judul DILOC Automator.
-- Menyeragamkan font JetBrains Mono pada seluruh judul popup, Options, Mini Window Import, dan modal Shadow DOM; menambah pill versi v2.2.2 di header Options, memusatkan footer, dan memperbarui tautan DILOC Editor (crocolatozz.github.io/diloc-editor/).
-- Memperbarui ikon modal content.js (spinner loader animasi & tombol Batal ikon silang pada Fase 2; ikon centang lingkaran pada tombol Tutup Fase 3) sambil menjaga arsitektur inti Web Worker + Firestore tetap utuh.
+Pembaruan v2.3.0 (Minor Update):
+- Menambahkan fitur rahasia Admin Mode ONLINE DB (read-only / pull-only dari koleksi Cloud Firestore diloc_admin_mode dokumen OPERATOR 1, OPERATOR 2, OPERATOR 3) di dalam Mini Window Import dengan klik 5x berturut-turut pada ikon robot merah (jeda maks 1000 ms).
+- Menampilkan 3 kartu Operator Explorer horizontal dengan ikon dokumen lipat + garis data + aksen online, status aktif vs muted (disabled) sesuai isi aktual dokumen Firestore, pemilihan 2 langkah via tombol "Pilih file save dari online database", dukungan file parsial/kurang lengkap dengan peringatan aman, serta reset otomatis Admin Mode & file sementara hanya setelah eksekusi Play 100% tuntas (tanpa mengganggu preset/pengaturan pengguna).
+- Memperbarui versi ekstensi ke v2.3.0 serta mempertahankan standar layout v2.2.2 (lebar popup 300px, tinggi dinamis auto, tab Cell (n) rata 1fr, pil versi menempel kanan judul, halaman Options utuh, dan footer © 2026 — Developed by FIKRI).
 
 © 2026 — Developed by FIKRI

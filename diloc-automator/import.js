@@ -1,20 +1,256 @@
 const dropZone = document.getElementById('dropZone');
 const importFileInput = document.getElementById('importFileInput');
 const importStatus = document.getElementById('importStatus');
+const robotLogoBtn = document.getElementById('robotLogoBtn');
+const importBadge = document.getElementById('importBadge');
+const onlineDbPanel = document.getElementById('onlineDbPanel');
+const onlineOpGrid = document.getElementById('onlineOpGrid');
+const selectOnlineSaveBtn = document.getElementById('selectOnlineSaveBtn');
+
+const ROBOT_UNLOCK_REQUIRED_CLICKS = 5;
+const ROBOT_UNLOCK_MAX_GAP_MS = 1000;
+const ONLINE_OPERATOR_KEYS = ['operator1', 'operator2', 'operator3'];
+
+let unlockClickCount = 0;
+let lastUnlockClickAt = 0;
+let isOnlineDbMode = false;
+let isOnlineDbLoading = false;
+let isApplyingOnlineSave = false;
+let selectedOnlineOp = '';
+let onlineCatalogByOp = {};
 
 function setImportStatus(iconName, iconClass, text, tone) {
   if (!importStatus) return;
-  importStatus.classList.remove('is-ok', 'is-error');
+  importStatus.classList.remove('is-ok', 'is-warn', 'is-error');
   if (tone === 'ok') importStatus.classList.add('is-ok');
+  if (tone === 'warn') importStatus.classList.add('is-warn');
   if (tone === 'error') importStatus.classList.add('is-error');
 
   importStatus.innerHTML = '';
   if (iconName) {
-    importStatus.insertAdjacentHTML('beforeend', renderIcon(iconName, { className: iconClass || '', size: 15 }));
+    importStatus.insertAdjacentHTML('beforeend', renderIcon(iconName, { className: iconClass || '', size: 14 }));
   }
   const span = document.createElement('span');
   span.textContent = text;
   importStatus.appendChild(span);
+}
+
+function getOperatorDisplayLabel(opKey) {
+  if (opKey === 'operator2') return 'OPERATOR 2';
+  if (opKey === 'operator3') return 'OPERATOR 3';
+  return 'OPERATOR 1';
+}
+
+function updateOnlineDbActionButtonState() {
+  if (!selectOnlineSaveBtn) return;
+  selectOnlineSaveBtn.disabled = Boolean(isOnlineDbLoading || isApplyingOnlineSave);
+}
+
+function renderOnlineOperatorCards() {
+  if (!onlineOpGrid) return;
+  const cardButtons = onlineOpGrid.querySelectorAll('.online-op-card');
+
+  cardButtons.forEach((btn) => {
+    const opKey = btn.dataset.opKey || '';
+    const entry = onlineCatalogByOp[opKey] || null;
+    const metaEl = btn.querySelector('.online-op-meta');
+    const nameEl = btn.querySelector('.online-op-name');
+    if (nameEl) {
+      nameEl.textContent = getOperatorDisplayLabel(opKey);
+    }
+
+    if (isOnlineDbLoading) {
+      btn.disabled = true;
+      btn.classList.add('is-muted');
+      btn.classList.remove('is-selected', 'is-incomplete');
+      btn.setAttribute('aria-pressed', 'false');
+      if (metaEl) metaEl.textContent = 'Memuat...';
+      return;
+    }
+
+    const isAvailable = Boolean(entry && entry.hasData && !entry.disabled && entry.payload);
+    const isIncomplete = Boolean(isAvailable && entry.isIncomplete);
+    const isSelected = Boolean(isAvailable && selectedOnlineOp === opKey);
+
+    btn.disabled = !isAvailable;
+    btn.classList.toggle('is-muted', !isAvailable);
+    btn.classList.toggle('is-incomplete', isIncomplete);
+    btn.classList.toggle('is-selected', isSelected);
+    btn.setAttribute('aria-pressed', String(isSelected));
+
+    if (metaEl) {
+      if (!entry || entry.networkError) {
+        metaEl.textContent = 'Tidak terhubung';
+      } else if (!isAvailable) {
+        metaEl.textContent = 'Kosong';
+      } else if (entry.expectedCount > 0 && entry.totalCells !== entry.expectedCount) {
+        metaEl.textContent = `${entry.totalCells}/${entry.expectedCount} data`;
+      } else if (entry.emptyCellCount > 0) {
+        metaEl.textContent = `${entry.totalCells} data · ${entry.emptyCellCount} kosong`;
+      } else {
+        metaEl.textContent = `${entry.totalCells} data`;
+      }
+    }
+  });
+
+  updateOnlineDbActionButtonState();
+}
+
+function applyImportModeUI(onlineMode) {
+  isOnlineDbMode = Boolean(onlineMode);
+
+  if (importBadge) {
+    importBadge.textContent = isOnlineDbMode ? 'ONLINE DB' : '.PMR / .JSON';
+    importBadge.classList.toggle('is-online-db', isOnlineDbMode);
+  }
+  if (dropZone) {
+    dropZone.hidden = isOnlineDbMode;
+  }
+  if (onlineDbPanel) {
+    onlineDbPanel.hidden = !isOnlineDbMode;
+  }
+}
+
+async function loadOnlineDbCatalog(preselectedOp = '') {
+  isOnlineDbLoading = true;
+  renderOnlineOperatorCards();
+  setImportStatus('loader', 'icon-sky', 'Mengambil data OPERATOR 1–3 dari ONLINE DB...', '');
+
+  try {
+    let counts = await getStandardOperatorCountsFromStorage();
+    const hasAnyCounts = Number(counts.operator1) > 0 || Number(counts.operator2) > 0 || Number(counts.operator3) > 0;
+    if (!hasAnyCounts && typeof syncMasterParametersFromFirestore === 'function') {
+      const masterRes = await syncMasterParametersFromFirestore();
+      if (masterRes && masterRes.counts) {
+        counts = masterRes.counts;
+      }
+    }
+
+    const catalog = await fetchOnlineDbOperatorCatalog(counts);
+    onlineCatalogByOp = (catalog && catalog.byOperator) ? catalog.byOperator : {};
+    isOnlineDbLoading = false;
+
+    if (preselectedOp && onlineCatalogByOp[preselectedOp] && onlineCatalogByOp[preselectedOp].hasData) {
+      selectedOnlineOp = preselectedOp;
+    } else if (selectedOnlineOp && (!onlineCatalogByOp[selectedOnlineOp] || !onlineCatalogByOp[selectedOnlineOp].hasData)) {
+      selectedOnlineOp = '';
+    }
+
+    renderOnlineOperatorCards();
+
+    const availableCount = ONLINE_OPERATOR_KEYS.filter(k => onlineCatalogByOp[k] && onlineCatalogByOp[k].hasData).length;
+    if (!catalog.ok && availableCount === 0) {
+      setImportStatus('xCircle', 'icon-rose', `Gagal terhubung ke ONLINE DB (${catalog.error || 'cek koneksi'})`, 'error');
+      return;
+    }
+
+    if (availableCount === 0) {
+      setImportStatus('warn', 'icon-amber', 'Semua dokumen OPERATOR 1–3 di ONLINE DB masih kosong', 'warn');
+      return;
+    }
+
+    if (selectedOnlineOp && onlineCatalogByOp[selectedOnlineOp]) {
+      const sel = onlineCatalogByOp[selectedOnlineOp];
+      const warnSuffix = sel.isIncomplete ? ' (data belum lengkap)' : '';
+      setImportStatus(
+        sel.isIncomplete ? 'warn' : 'info',
+        sel.isIncomplete ? 'icon-amber' : 'icon-sky',
+        `${getOperatorDisplayLabel(selectedOnlineOp)} dipilih (${sel.totalCells} data${warnSuffix})`,
+        sel.isIncomplete ? 'warn' : ''
+      );
+    } else {
+      setImportStatus('info', 'icon-sky', 'Klik salah satu Operator aktif, lalu tekan tombol pilih di bawah', '');
+    }
+  } catch (err) {
+    isOnlineDbLoading = false;
+    onlineCatalogByOp = {};
+    renderOnlineOperatorCards();
+    setImportStatus('xCircle', 'icon-rose', 'Gagal memuat daftar file ONLINE DB dari Firestore', 'error');
+  }
+}
+
+async function activateOnlineDbAdminMode(preselectedOp = '') {
+  applyImportModeUI(true);
+  try {
+    await chrome.storage.local.set({ onlineDbAdminMode: true });
+  } catch (e) {}
+  await loadOnlineDbCatalog(preselectedOp);
+}
+
+async function handleSelectOnlineSaveConfirm() {
+  if (isOnlineDbLoading || isApplyingOnlineSave) return;
+
+  if (!selectedOnlineOp) {
+    setImportStatus('warn', 'icon-amber', 'Pilih salah satu kotak Operator (1–3) yang aktif terlebih dahulu', 'warn');
+    return;
+  }
+
+  const entry = onlineCatalogByOp[selectedOnlineOp];
+  if (!entry || !entry.hasData || entry.disabled || !entry.payload) {
+    setImportStatus('warn', 'icon-amber', `${getOperatorDisplayLabel(selectedOnlineOp)} kosong atau tidak tersedia`, 'warn');
+    return;
+  }
+
+  isApplyingOnlineSave = true;
+  updateOnlineDbActionButtonState();
+
+  try {
+    const fileName = entry.fileName || `${getOperatorDisplayLabel(selectedOnlineOp)}.json`;
+    const result = await persistImportedMacroFile(fileName, entry.payload, {
+      isOnlineDbTemp: true,
+      forcedOperatorKey: selectedOnlineOp
+    });
+
+    const comp = result.completeness || {};
+    if (comp.isIncomplete) {
+      const detail = comp.expectedCount > 0 && result.totalCells !== comp.expectedCount
+        ? `${result.totalCells}/${comp.expectedCount} kolom`
+        : `${comp.emptyCellCount} sel kosong`;
+      setImportStatus(
+        'warn',
+        'icon-amber',
+        `${fileName} dimuat (${detail}). Menutup jendela...`,
+        'warn'
+      );
+    } else {
+      setImportStatus(
+        'checkCircle',
+        'icon-emerald',
+        `${fileName} dimuat (${result.totalCells} data). Menutup jendela...`,
+        'ok'
+      );
+    }
+
+    setTimeout(() => {
+      window.close();
+    }, comp.isIncomplete ? 380 : 180);
+  } catch (err) {
+    const msg = (err && err.message) ? err.message : 'Gagal memuat file save dari ONLINE DB';
+    setImportStatus('xCircle', 'icon-rose', msg, 'error');
+  } finally {
+    isApplyingOnlineSave = false;
+    updateOnlineDbActionButtonState();
+  }
+}
+
+function handleRobotLogoSecretClick() {
+  const now = Date.now();
+  if (lastUnlockClickAt > 0 && (now - lastUnlockClickAt) <= ROBOT_UNLOCK_MAX_GAP_MS) {
+    unlockClickCount += 1;
+  } else {
+    unlockClickCount = 1;
+  }
+  lastUnlockClickAt = now;
+
+  if (unlockClickCount >= ROBOT_UNLOCK_REQUIRED_CLICKS) {
+    unlockClickCount = 0;
+    lastUnlockClickAt = 0;
+    if (!isOnlineDbMode) {
+      activateOnlineDbAdminMode(selectedOnlineOp);
+    } else if (!isOnlineDbLoading) {
+      loadOnlineDbCatalog(selectedOnlineOp);
+    }
+  }
 }
 
 function handleSelectedFile(file) {
@@ -59,17 +295,79 @@ function handleSelectedFile(file) {
   reader.readAsText(file);
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   hydrateDataIcons();
+
+  try {
+    const data = await chrome.storage.local.get(['onlineDbAdminMode', 'savedMacro', 'activePreset']);
+    if (data && data.onlineDbAdminMode === true) {
+      const preOp = (data.savedMacro && data.savedMacro.isOnlineDbTemp && data.savedMacro.onlineDbOperator)
+        ? data.savedMacro.onlineDbOperator
+        : ((data.activePreset && ONLINE_OPERATOR_KEYS.includes(data.activePreset)) ? data.activePreset : '');
+      applyImportModeUI(true);
+      await loadOnlineDbCatalog(preOp);
+      return;
+    }
+  } catch (e) {}
+
+  applyImportModeUI(false);
 });
 
 if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChanged.addListener === 'function') {
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== 'local') return;
-    if (changes.savedMacro && !changes.savedMacro.newValue) {
+    if (changes.onlineDbAdminMode) {
+      const nextAdmin = Boolean(changes.onlineDbAdminMode.newValue);
+      if (!nextAdmin && isOnlineDbMode) {
+        selectedOnlineOp = '';
+        applyImportModeUI(false);
+        setImportStatus('', '', 'Pilih file .pmr / .json dari komputer Anda', '');
+      }
+    }
+    if (changes.savedMacro && !changes.savedMacro.newValue && !isOnlineDbMode) {
       setImportStatus('', '', 'Pilih file .pmr / .json dari komputer Anda', '');
     }
   });
+}
+
+if (robotLogoBtn) {
+  robotLogoBtn.addEventListener('click', handleRobotLogoSecretClick);
+}
+
+if (onlineOpGrid) {
+  onlineOpGrid.addEventListener('click', (e) => {
+    const card = e.target && e.target.closest ? e.target.closest('.online-op-card') : null;
+    if (!card || card.disabled) return;
+    const opKey = card.dataset.opKey || '';
+    const entry = onlineCatalogByOp[opKey];
+    if (!entry || !entry.hasData || entry.disabled) return;
+
+    selectedOnlineOp = opKey;
+    renderOnlineOperatorCards();
+
+    if (entry.isIncomplete) {
+      const detail = entry.expectedCount > 0 && entry.totalCells !== entry.expectedCount
+        ? `${entry.totalCells}/${entry.expectedCount} data`
+        : `${entry.totalCells} data · ${entry.emptyCellCount} sel kosong`;
+      setImportStatus(
+        'warn',
+        'icon-amber',
+        `${getOperatorDisplayLabel(opKey)} dipilih (${detail}). Klik tombol di bawah untuk memuat`,
+        'warn'
+      );
+    } else {
+      setImportStatus(
+        'info',
+        'icon-sky',
+        `${getOperatorDisplayLabel(opKey)} dipilih (${entry.totalCells} data). Klik tombol di bawah untuk memuat`,
+        ''
+      );
+    }
+  });
+}
+
+if (selectOnlineSaveBtn) {
+  selectOnlineSaveBtn.addEventListener('click', handleSelectOnlineSaveConfirm);
 }
 
 if (importFileInput) {

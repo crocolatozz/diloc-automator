@@ -260,5 +260,6 @@ const UNIFIED_STORAGE_KEYS = [
   'typingSpeedMs',
   'rowCount',
   'macroRunning',
+  'onlineDbAdminMode',
   'optionsTheme'
 ];
