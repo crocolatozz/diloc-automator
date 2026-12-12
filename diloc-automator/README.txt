@@ -1,5 +1,5 @@
 ====================================================
-DILOC AUTOMATOR v2.3.0 — BROWSER EXTENSION
+DILOC AUTOMATOR v2.3.1 — BROWSER EXTENSION
 ====================================================
 
 Cara Install / Update (Load Unpacked):
@@ -10,9 +10,9 @@ Cara Install / Update (Load Unpacked):
 3. Aktifkan toggle "Developer mode" (Mode pengembang) di pojok kanan atas.
 4. Klik tombol "Load unpacked" (Muat yang belum dibuka kemasannya) dan pilih folder hasil ekstrak (atau klik ikon Reload jika menimpa folder lama).
 
-Pembaruan v2.3.0 (Minor Update):
-- Menambahkan fitur rahasia Admin Mode ONLINE DB (read-only / pull-only dari koleksi Cloud Firestore diloc_admin_mode dokumen OPERATOR 1, OPERATOR 2, OPERATOR 3) di dalam Mini Window Import dengan klik 5x berturut-turut pada ikon robot merah (jeda maks 1000 ms).
-- Menampilkan 3 kartu Operator Explorer horizontal dengan ikon dokumen lipat + garis data + aksen online, status aktif vs muted (disabled) sesuai isi aktual dokumen Firestore, pemilihan 2 langkah via tombol "Pilih file save dari online database", dukungan file parsial/kurang lengkap dengan peringatan aman, serta reset otomatis Admin Mode & file sementara hanya setelah eksekusi Play 100% tuntas (tanpa mengganggu preset/pengaturan pengguna).
-- Memperbarui versi ekstensi ke v2.3.0 serta mempertahankan standar layout v2.2.2 (lebar popup 300px, tinggi dinamis auto, tab Cell (n) rata 1fr, pil versi menempel kanan judul, halaman Options utuh, dan footer © 2026 — Developed by FIKRI).
+Pembaruan v2.3.1 (Bug Fix & UX Polish):
+- Menambahkan tombol Exit cepat beraksen merah lembut di pojok kiri atas dalam kotak selector ONLINE DB (`import.html`, `import.js`) untuk langsung keluar ke mode upload `.pmr / .json` tanpa menghapus preset centang pengguna dan tanpa tombol refresh manual.
+- Menambahkan live sync otomatis `diloc_admin_mode` (tanpa flicker bila identik), jeda otomatis saat eksekusi `Play`, fetch data terbaru tepat sebelum `START_MACRO` (fallback aman saat offline/error), resume otomatis saat `Stop`/rem darurat, serta reset state ONLINE DB hanya setelah eksekusi selesai tuntas 100%.
+- Menampilkan stempel waktu pembaruan `DD/MM/YYYY HH:mm WIB` pada tooltip kartu Operator di Mini Window Import, Status Card Popup, dan pil file aktif Options, sambil mempertahankan layout v2.2.2/v2.3.0 dan footer © 2026 — Developed by FIKRI.
 
 © 2026 — Developed by FIKRI

@@ -24,8 +24,8 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 12px 15px 10px;
-      gap: 9px;
+      padding: 10px 14px 9px;
+      gap: 7px;
       min-width: 0;
     }
 
@@ -34,7 +34,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding-bottom: 8px;
+      padding-bottom: 7px;
       border-bottom: 1px solid #1f2b3e;
       flex-shrink: 0;
       min-width: 0;
@@ -180,11 +180,61 @@
       width: 100%;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 7px;
     }
 
     .online-db-panel[hidden] {
       display: none !important;
+    }
+
+    .online-selector-box {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      min-width: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 26px 7px 7px;
+      border-radius: 11px;
+      border: 1px solid #1f2b3e;
+      background: #0d1526;
+    }
+
+    .online-exit-btn {
+      position: absolute;
+      top: 5px;
+      left: 7px;
+      z-index: 2;
+      height: 18px;
+      padding: 0 7px 0 5px;
+      border-radius: 5px;
+      border: 1px solid rgba(248, 113, 113, 0.34);
+      background: rgba(127, 29, 29, 0.22);
+      color: #fca5a5;
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 9.5px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: 0.01em;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .online-exit-btn:hover {
+      background: rgba(153, 27, 27, 0.34);
+      border-color: rgba(248, 113, 113, 0.56);
+      color: #fecaca;
+    }
+
+    .online-exit-btn:focus-visible {
+      outline: 2px solid #f87171;
+      outline-offset: 1px;
     }
 
     .online-op-grid {
@@ -194,7 +244,7 @@
       width: 100%;
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px;
+      gap: 7px;
       align-items: stretch;
     }
 
@@ -202,8 +252,8 @@
       position: relative;
       min-width: 0;
       width: 100%;
-      padding: 10px 6px 8px;
-      border-radius: 10px;
+      padding: 6px 5px 5px;
+      border-radius: 9px;
       border: 1.5px solid #283548;
       background: #111827;
       color: #e2e8f0;
@@ -211,7 +261,7 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 5px;
+      gap: 3px;
       cursor: pointer;
       text-align: center;
       transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.14s ease, opacity 0.16s ease;
@@ -249,9 +299,9 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 44px;
-      height: 44px;
-      border-radius: 9px;
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
       background: rgba(56, 189, 248, 0.1);
       color: #38bdf8;
       flex-shrink: 0;
@@ -307,8 +357,8 @@
 
     .online-select-btn {
       width: 100%;
-      min-height: 34px;
-      padding: 7px 10px;
+      min-height: 32px;
+      padding: 6px 10px;
       border-radius: 8px;
       border: 1px solid rgba(56, 189, 248, 0.5);
       background: #0284c7;
@@ -343,13 +393,13 @@
     }
 
     .import-status {
-      min-height: 32px;
+      min-height: 28px;
       height: auto;
-      padding: 6px 10px;
+      padding: 5px 9px;
       border-radius: 8px;
       font-size: 11px;
       font-weight: 600;
-      line-height: 1.35;
+      line-height: 1.32;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -425,28 +475,34 @@
   <input type="file" id="importFileInput" accept=".pmr,.json" />
 
   <section id="onlineDbPanel" class="online-db-panel" aria-label="Database Save Operator Online" hidden>
-    <div id="onlineOpGrid" class="online-op-grid">
-      <button type="button" class="online-op-card is-muted" data-op-key="operator1" disabled>
-        <span class="online-op-doc-wrap">
-          <span data-icon="onlineDoc" data-icon-size="34"></span>
-        </span>
-        <span class="online-op-name">OPERATOR 1</span>
-        <span class="online-op-meta">Memuat...</span>
+    <div id="onlineSelectorBox" class="online-selector-box">
+      <button type="button" id="exitOnlineDbBtn" class="online-exit-btn" title="Keluar dari ONLINE DB dan kembali ke upload lokal">
+        <span data-icon="logOut" data-icon-size="11"></span>
+        <span>Exit</span>
       </button>
-      <button type="button" class="online-op-card is-muted" data-op-key="operator2" disabled>
-        <span class="online-op-doc-wrap">
-          <span data-icon="onlineDoc" data-icon-size="34"></span>
-        </span>
-        <span class="online-op-name">OPERATOR 2</span>
-        <span class="online-op-meta">Memuat...</span>
-      </button>
-      <button type="button" class="online-op-card is-muted" data-op-key="operator3" disabled>
-        <span class="online-op-doc-wrap">
-          <span data-icon="onlineDoc" data-icon-size="34"></span>
-        </span>
-        <span class="online-op-name">OPERATOR 3</span>
-        <span class="online-op-meta">Memuat...</span>
-      </button>
+      <div id="onlineOpGrid" class="online-op-grid">
+        <button type="button" class="online-op-card is-muted" data-op-key="operator1" disabled>
+          <span class="online-op-doc-wrap">
+            <span data-icon="onlineDoc" data-icon-size="26"></span>
+          </span>
+          <span class="online-op-name">OPERATOR 1</span>
+          <span class="online-op-meta">Memuat...</span>
+        </button>
+        <button type="button" class="online-op-card is-muted" data-op-key="operator2" disabled>
+          <span class="online-op-doc-wrap">
+            <span data-icon="onlineDoc" data-icon-size="26"></span>
+          </span>
+          <span class="online-op-name">OPERATOR 2</span>
+          <span class="online-op-meta">Memuat...</span>
+        </button>
+        <button type="button" class="online-op-card is-muted" data-op-key="operator3" disabled>
+          <span class="online-op-doc-wrap">
+            <span data-icon="onlineDoc" data-icon-size="26"></span>
+          </span>
+          <span class="online-op-name">OPERATOR 3</span>
+          <span class="online-op-meta">Memuat...</span>
+        </button>
+      </div>
     </div>
     <button type="button" id="selectOnlineSaveBtn" class="online-select-btn" disabled>
       <span data-icon="download" data-icon-size="14"></span>

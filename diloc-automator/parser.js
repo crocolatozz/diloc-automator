@@ -762,10 +762,16 @@ async function persistImportedMacroFile(fileName, rawData, options = {}) {
     }
   }
 
+  const preserveSessionSelection = Boolean(options && options.preserveSessionSelection);
+  const onlineUpdatedAt = (options && typeof options.onlineUpdatedAt === 'string') ? options.onlineUpdatedAt.trim() : '';
+  const onlineSyncFingerprint = (options && typeof options.onlineSyncFingerprint === 'string') ? options.onlineSyncFingerprint : '';
+
   const macroExtras = isOnlineDbTemp
     ? {
         isOnlineDbTemp: true,
         onlineDbOperator: matchedOp,
+        onlineUpdatedAt,
+        onlineSyncFingerprint,
         isIncomplete: completeness.isIncomplete,
         emptyCellCount: completeness.emptyCellCount,
         expectedCount
@@ -781,6 +787,14 @@ async function persistImportedMacroFile(fileName, rawData, options = {}) {
   if (isOnlineDbTemp) {
     if (Array.isArray(existingByPreset[matchedOp])) {
       restoredForPreset = existingByPreset[matchedOp].filter(idx => {
+        if (idx < 0 || idx >= totalCells) return false;
+        const metaAllowed = typeof isMetaRandomizableAllowed === 'function'
+          ? isMetaRandomizableAllowed(resolvedMeta[idx] || null)
+          : true;
+        return Boolean(cells[idx] && cells[idx].isRandomizable && metaAllowed);
+      });
+    } else if (preserveSessionSelection && existing.activePreset === matchedOp && Array.isArray(existing.selectedCellIndices)) {
+      restoredForPreset = existing.selectedCellIndices.filter(idx => {
         if (idx < 0 || idx >= totalCells) return false;
         const metaAllowed = typeof isMetaRandomizableAllowed === 'function'
           ? isMetaRandomizableAllowed(resolvedMeta[idx] || null)
@@ -858,9 +872,12 @@ async function persistImportedMacroFile(fileName, rawData, options = {}) {
     activePreset: matchedOp,
     headerMeta: resolvedMeta,
     selectedCellIndices: restoredForPreset,
-    operatorStandardCounts: standardCounts,
-    macroRunning: false
+    operatorStandardCounts: standardCounts
   };
+
+  if (!preserveSessionSelection) {
+    storagePayload.macroRunning = false;
+  }
 
   if (!isOnlineDbTemp) {
     storagePayload.macrosByPreset = existingMacrosByPreset;

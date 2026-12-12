@@ -6,18 +6,22 @@ const importBadge = document.getElementById('importBadge');
 const onlineDbPanel = document.getElementById('onlineDbPanel');
 const onlineOpGrid = document.getElementById('onlineOpGrid');
 const selectOnlineSaveBtn = document.getElementById('selectOnlineSaveBtn');
+const exitOnlineDbBtn = document.getElementById('exitOnlineDbBtn');
 
 const ROBOT_UNLOCK_REQUIRED_CLICKS = 5;
 const ROBOT_UNLOCK_MAX_GAP_MS = 1000;
 const ONLINE_OPERATOR_KEYS = ['operator1', 'operator2', 'operator3'];
+const ONLINE_CATALOG_SYNC_INTERVAL_MS = 4500;
 
 let unlockClickCount = 0;
 let lastUnlockClickAt = 0;
 let isOnlineDbMode = false;
 let isOnlineDbLoading = false;
 let isApplyingOnlineSave = false;
+let isMacroRunning = false;
 let selectedOnlineOp = '';
 let onlineCatalogByOp = {};
+let onlineCatalogLiveSync = null;
 
 function setImportStatus(iconName, iconClass, text, tone) {
   if (!importStatus) return;
@@ -46,6 +50,46 @@ function updateOnlineDbActionButtonState() {
   selectOnlineSaveBtn.disabled = Boolean(isOnlineDbLoading || isApplyingOnlineSave);
 }
 
+function ensureImportLiveSyncController() {
+  if (!onlineCatalogLiveSync && typeof createOnlineDbLiveSyncController === 'function') {
+    onlineCatalogLiveSync = createOnlineDbLiveSyncController({
+      intervalMs: ONLINE_CATALOG_SYNC_INTERVAL_MS,
+      getContext: () => ({
+        active: Boolean(isOnlineDbMode),
+        paused: Boolean(isOnlineDbLoading || isApplyingOnlineSave || isMacroRunning)
+      }),
+      onTick: () => refreshOnlineDbCatalogInBackground()
+    });
+  }
+  return onlineCatalogLiveSync;
+}
+
+function syncImportLiveSyncState() {
+  const ctrl = ensureImportLiveSyncController();
+  if (!ctrl) return;
+  ctrl.syncState(
+    Boolean(isOnlineDbMode),
+    Boolean(isOnlineDbLoading || isApplyingOnlineSave || isMacroRunning),
+    false
+  );
+}
+
+function buildCatalogSignature(byOp) {
+  return ONLINE_OPERATOR_KEYS.map((key) => {
+    const e = byOp && byOp[key];
+    if (!e) return `${key}:none`;
+    return [
+      key,
+      e.hasData ? '1' : '0',
+      e.networkError ? 'err' : 'ok',
+      e.fingerprint || '',
+      e.updatedAt || '',
+      String(e.totalCells || 0),
+      String(e.expectedCount || 0)
+    ].join(':');
+  }).join('|');
+}
+
 function renderOnlineOperatorCards() {
   if (!onlineOpGrid) return;
   const cardButtons = onlineOpGrid.querySelectorAll('.online-op-card');
@@ -55,8 +99,9 @@ function renderOnlineOperatorCards() {
     const entry = onlineCatalogByOp[opKey] || null;
     const metaEl = btn.querySelector('.online-op-meta');
     const nameEl = btn.querySelector('.online-op-name');
+    const opLabel = getOperatorDisplayLabel(opKey);
     if (nameEl) {
-      nameEl.textContent = getOperatorDisplayLabel(opKey);
+      nameEl.textContent = opLabel;
     }
 
     if (isOnlineDbLoading) {
@@ -64,6 +109,7 @@ function renderOnlineOperatorCards() {
       btn.classList.add('is-muted');
       btn.classList.remove('is-selected', 'is-incomplete');
       btn.setAttribute('aria-pressed', 'false');
+      btn.title = `${opLabel} — Memuat data ONLINE DB...`;
       if (metaEl) metaEl.textContent = 'Memuat...';
       return;
     }
@@ -78,18 +124,32 @@ function renderOnlineOperatorCards() {
     btn.classList.toggle('is-selected', isSelected);
     btn.setAttribute('aria-pressed', String(isSelected));
 
-    if (metaEl) {
-      if (!entry || entry.networkError) {
-        metaEl.textContent = 'Tidak terhubung';
-      } else if (!isAvailable) {
-        metaEl.textContent = 'Kosong';
-      } else if (entry.expectedCount > 0 && entry.totalCells !== entry.expectedCount) {
-        metaEl.textContent = `${entry.totalCells}/${entry.expectedCount} data`;
+    let detailText = '';
+    if (!entry || entry.networkError) {
+      detailText = 'Tidak terhubung';
+      btn.title = `${opLabel} — Gagal terhubung ke ONLINE DB`;
+    } else if (!isAvailable) {
+      detailText = 'Kosong';
+      btn.title = `${opLabel} — Kosong / belum ada data di ONLINE DB`;
+    } else {
+      if (entry.expectedCount > 0 && entry.totalCells !== entry.expectedCount) {
+        detailText = `${entry.totalCells}/${entry.expectedCount} data`;
       } else if (entry.emptyCellCount > 0) {
-        metaEl.textContent = `${entry.totalCells} data · ${entry.emptyCellCount} kosong`;
+        detailText = `${entry.totalCells} data · ${entry.emptyCellCount} kosong`;
       } else {
-        metaEl.textContent = `${entry.totalCells} data`;
+        detailText = `${entry.totalCells} data`;
       }
+      const wibTs = typeof formatWibTimestamp === 'function'
+        ? formatWibTimestamp(entry.updatedAt, '')
+        : '';
+      const filePart = entry.fileName ? ` — ${entry.fileName}` : '';
+      btn.title = wibTs
+        ? `${opLabel}${filePart} (${detailText}) · Diperbarui: ${wibTs}`
+        : `${opLabel}${filePart} (${detailText})`;
+    }
+
+    if (metaEl) {
+      metaEl.textContent = detailText;
     }
   });
 
@@ -111,8 +171,40 @@ function applyImportModeUI(onlineMode) {
   }
 }
 
+async function refreshOnlineDbCatalogInBackground() {
+  if (!isOnlineDbMode || isOnlineDbLoading || isApplyingOnlineSave || isMacroRunning) return;
+  try {
+    const counts = await getStandardOperatorCountsFromStorage();
+    const catalog = await fetchOnlineDbOperatorCatalog(counts, { timeoutMs: 3200 });
+    if (!isOnlineDbMode || isOnlineDbLoading || isApplyingOnlineSave || isMacroRunning) return;
+
+    const nextByOp = (catalog && catalog.byOperator) ? catalog.byOperator : {};
+    const prevSig = buildCatalogSignature(onlineCatalogByOp);
+    const nextSig = buildCatalogSignature(nextByOp);
+    if (prevSig === nextSig) return;
+
+    onlineCatalogByOp = nextByOp;
+    if (selectedOnlineOp && (!onlineCatalogByOp[selectedOnlineOp] || !onlineCatalogByOp[selectedOnlineOp].hasData)) {
+      selectedOnlineOp = '';
+    }
+    renderOnlineOperatorCards();
+
+    if (selectedOnlineOp && onlineCatalogByOp[selectedOnlineOp]) {
+      const sel = onlineCatalogByOp[selectedOnlineOp];
+      const warnSuffix = sel.isIncomplete ? ' (data belum lengkap)' : '';
+      setImportStatus(
+        sel.isIncomplete ? 'warn' : 'info',
+        sel.isIncomplete ? 'icon-amber' : 'icon-sky',
+        `${getOperatorDisplayLabel(selectedOnlineOp)} diperbarui otomatis (${sel.totalCells} data${warnSuffix})`,
+        sel.isIncomplete ? 'warn' : ''
+      );
+    }
+  } catch (e) {}
+}
+
 async function loadOnlineDbCatalog(preselectedOp = '') {
   isOnlineDbLoading = true;
+  syncImportLiveSyncState();
   renderOnlineOperatorCards();
   setImportStatus('loader', 'icon-sky', 'Mengambil data OPERATOR 1–3 dari ONLINE DB...', '');
 
@@ -166,6 +258,8 @@ async function loadOnlineDbCatalog(preselectedOp = '') {
     onlineCatalogByOp = {};
     renderOnlineOperatorCards();
     setImportStatus('xCircle', 'icon-rose', 'Gagal memuat daftar file ONLINE DB dari Firestore', 'error');
+  } finally {
+    syncImportLiveSyncState();
   }
 }
 
@@ -175,6 +269,26 @@ async function activateOnlineDbAdminMode(preselectedOp = '') {
     await chrome.storage.local.set({ onlineDbAdminMode: true });
   } catch (e) {}
   await loadOnlineDbCatalog(preselectedOp);
+}
+
+async function exitOnlineDbMode(e) {
+  if (e && typeof e.stopPropagation === 'function') {
+    e.stopPropagation();
+  }
+  if (onlineCatalogLiveSync) {
+    onlineCatalogLiveSync.stop();
+  }
+  selectedOnlineOp = '';
+  onlineCatalogByOp = {};
+  unlockClickCount = 0;
+  lastUnlockClickAt = 0;
+  isOnlineDbLoading = false;
+  isApplyingOnlineSave = false;
+  applyImportModeUI(false);
+  setImportStatus('', '', 'Pilih file .pmr / .json dari komputer Anda', '');
+  try {
+    await chrome.storage.local.set({ onlineDbAdminMode: false });
+  } catch (err) {}
 }
 
 async function handleSelectOnlineSaveConfirm() {
@@ -192,14 +306,21 @@ async function handleSelectOnlineSaveConfirm() {
   }
 
   isApplyingOnlineSave = true;
+  syncImportLiveSyncState();
   updateOnlineDbActionButtonState();
 
   try {
     const fileName = entry.fileName || `${getOperatorDisplayLabel(selectedOnlineOp)}.json`;
     const result = await persistImportedMacroFile(fileName, entry.payload, {
       isOnlineDbTemp: true,
-      forcedOperatorKey: selectedOnlineOp
+      forcedOperatorKey: selectedOnlineOp,
+      onlineUpdatedAt: entry.updatedAt || '',
+      onlineSyncFingerprint: entry.fingerprint || ''
     });
+
+    if (onlineCatalogLiveSync) {
+      onlineCatalogLiveSync.stop();
+    }
 
     const comp = result.completeness || {};
     if (comp.isIncomplete) {
@@ -230,6 +351,7 @@ async function handleSelectOnlineSaveConfirm() {
   } finally {
     isApplyingOnlineSave = false;
     updateOnlineDbActionButtonState();
+    syncImportLiveSyncState();
   }
 }
 
@@ -299,7 +421,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   hydrateDataIcons();
 
   try {
-    const data = await chrome.storage.local.get(['onlineDbAdminMode', 'savedMacro', 'activePreset']);
+    const data = await chrome.storage.local.get(['onlineDbAdminMode', 'savedMacro', 'activePreset', 'macroRunning']);
+    isMacroRunning = Boolean(data && data.macroRunning);
     if (data && data.onlineDbAdminMode === true) {
       const preOp = (data.savedMacro && data.savedMacro.isOnlineDbTemp && data.savedMacro.onlineDbOperator)
         ? data.savedMacro.onlineDbOperator
@@ -311,15 +434,22 @@ document.addEventListener('DOMContentLoaded', async () => {
   } catch (e) {}
 
   applyImportModeUI(false);
+  syncImportLiveSyncState();
 });
 
 if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChanged.addListener === 'function') {
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== 'local') return;
+    if (changes.macroRunning) {
+      isMacroRunning = Boolean(changes.macroRunning.newValue);
+      syncImportLiveSyncState();
+    }
     if (changes.onlineDbAdminMode) {
       const nextAdmin = Boolean(changes.onlineDbAdminMode.newValue);
       if (!nextAdmin && isOnlineDbMode) {
+        if (onlineCatalogLiveSync) onlineCatalogLiveSync.stop();
         selectedOnlineOp = '';
+        onlineCatalogByOp = {};
         applyImportModeUI(false);
         setImportStatus('', '', 'Pilih file .pmr / .json dari komputer Anda', '');
       }
@@ -330,8 +460,18 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
   });
 }
 
+window.addEventListener('beforeunload', () => {
+  if (onlineCatalogLiveSync) {
+    onlineCatalogLiveSync.stop();
+  }
+});
+
 if (robotLogoBtn) {
   robotLogoBtn.addEventListener('click', handleRobotLogoSecretClick);
+}
+
+if (exitOnlineDbBtn) {
+  exitOnlineDbBtn.addEventListener('click', exitOnlineDbMode);
 }
 
 if (onlineOpGrid) {

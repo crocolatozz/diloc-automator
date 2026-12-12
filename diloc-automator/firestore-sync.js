@@ -228,6 +228,55 @@ function formatLocalTimestamp(isoOrDate, fallback = '') {
   return `${dd}/${mm}/${yy} ${hh}:${min}`;
 }
 
+function formatWibTimestamp(isoOrDate, fallback = '') {
+  if (isoOrDate === null || isoOrDate === undefined || isoOrDate === '') return fallback;
+  let dateObj;
+  if (isoOrDate instanceof Date) {
+    dateObj = isoOrDate;
+  } else if (typeof isoOrDate === 'number' && Number.isFinite(isoOrDate)) {
+    dateObj = new Date(isoOrDate);
+  } else {
+    const rawStr = String(isoOrDate).trim();
+    if (!rawStr) return fallback;
+    dateObj = /^\d{10,13}$/.test(rawStr)
+      ? new Date(rawStr.length === 10 ? Number(rawStr) * 1000 : Number(rawStr))
+      : new Date(rawStr);
+  }
+  if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) {
+    return fallback;
+  }
+
+  try {
+    const fmt = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Jakarta',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    });
+    const parts = fmt.formatToParts(dateObj);
+    const map = {};
+    for (const p of parts) {
+      map[p.type] = p.value;
+    }
+    if (map.day && map.month && map.year && map.hour && map.minute) {
+      const hh = map.hour === '24' ? '00' : map.hour;
+      return `${map.day}/${map.month}/${map.year} ${hh}:${map.minute} WIB`;
+    }
+  } catch (e) {}
+
+  const wibMs = dateObj.getTime() + (7 * 60 * 60 * 1000);
+  const wibDate = new Date(wibMs);
+  const dd = String(wibDate.getUTCDate()).padStart(2, '0');
+  const mm = String(wibDate.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = String(wibDate.getUTCFullYear());
+  const hh = String(wibDate.getUTCHours()).padStart(2, '0');
+  const min = String(wibDate.getUTCMinutes()).padStart(2, '0');
+  return `${dd}/${mm}/${yyyy} ${hh}:${min} WIB`;
+}
+
 function formatExportTimestampParts(dateInput) {
   const candidate = dateInput instanceof Date ? dateInput : new Date(dateInput || Date.now());
   const d = Number.isNaN(candidate.getTime()) ? new Date() : candidate;
@@ -583,7 +632,7 @@ function extractAdminSavePayloadFromFirestoreDoc(docJson, opKey) {
     decodedRoot.fileName || decodedRoot.filename || decodedRoot.name || ''
   ).trim();
   const rootUpdatedAt = String(
-    decodedRoot.exportedAt || decodedRoot.updatedAt || docJson.updateTime || ''
+    decodedRoot.updatedAt || decodedRoot.exportedAt || decodedRoot.lastUpdated || docJson.updateTime || ''
   ).trim();
 
   // 1. Cek jika dokumen langsung menyimpan struktur cells/values/events di root fields
@@ -611,10 +660,13 @@ function extractAdminSavePayloadFromFirestoreDoc(docJson, opKey) {
       const innerFileName = (inner && typeof inner === 'object' && !Array.isArray(inner))
         ? String(inner.fileName || inner.filename || '').trim()
         : '';
+      const innerUpdatedAt = (inner && typeof inner === 'object' && !Array.isArray(inner))
+        ? String(inner.updatedAt || inner.exportedAt || '').trim()
+        : '';
       return {
         payload: normalized,
         fileName: rootFileName || innerFileName || defaultFileName,
-        updatedAt: rootUpdatedAt
+        updatedAt: rootUpdatedAt || innerUpdatedAt
       };
     }
   }
@@ -626,7 +678,49 @@ function extractAdminSavePayloadFromFirestoreDoc(docJson, opKey) {
   };
 }
 
-async function fetchSingleOnlineDbOperatorDoc(opKey, expectedCount = 0) {
+function hashFnv1a32(str, seed = 2166136261) {
+  let hash = seed >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return hash.toString(16).padStart(8, '0');
+}
+
+function buildOnlinePayloadFingerprint(payload, updatedAt = '', fileName = '') {
+  if (!payload || typeof payload !== 'object') return '';
+  let serialized = '';
+  try {
+    if (Array.isArray(payload)) {
+      serialized = JSON.stringify(payload);
+    } else if (Array.isArray(payload.cells)) {
+      serialized = JSON.stringify(payload.cells.map(c => (
+        c && typeof c === 'object'
+          ? { v: c.value ?? c.val ?? '', a: c.arrowIndex ?? null }
+          : String(c ?? '')
+      )));
+    } else if (Array.isArray(payload.values)) {
+      serialized = JSON.stringify(payload.values);
+    } else if (Array.isArray(payload.data)) {
+      serialized = JSON.stringify(payload.data);
+    } else if (Array.isArray(payload.sequence)) {
+      serialized = JSON.stringify(payload.sequence);
+    } else if (Array.isArray(payload.events)) {
+      serialized = JSON.stringify(payload.events);
+    } else if (Array.isArray(payload.actions)) {
+      serialized = JSON.stringify(payload.actions);
+    } else {
+      serialized = JSON.stringify(payload);
+    }
+  } catch (e) {
+    serialized = String(payload);
+  }
+  const h1 = hashFnv1a32(serialized, 2166136261);
+  const h2 = hashFnv1a32(serialized, 3735928559);
+  return `${String(fileName || '')}|${String(updatedAt || '')}|${serialized.length}|${h1}${h2}`;
+}
+
+async function fetchSingleOnlineDbOperatorDoc(opKey, expectedCount = 0, options = {}) {
   const cfg = getFirebaseConfigSafe();
   const docId = cfg.adminDocMap[opKey];
   const label = docId || (opKey === 'operator2' ? 'OPERATOR 2' : (opKey === 'operator3' ? 'OPERATOR 3' : 'OPERATOR 1'));
@@ -645,6 +739,7 @@ async function fetchSingleOnlineDbOperatorDoc(opKey, expectedCount = 0) {
       expectedCount: Number(expectedCount) || 0,
       fileName: '',
       updatedAt: '',
+      fingerprint: '',
       payload: null,
       networkError: false,
       error: 'Document ID belum dikonfigurasi.'
@@ -652,8 +747,32 @@ async function fetchSingleOnlineDbOperatorDoc(opKey, expectedCount = 0) {
   }
 
   const url = buildFirestoreCollectionDocumentUrl(cfg.adminCollectionName, docId);
+  const timeoutMs = Number(options && options.timeoutMs) > 0 ? Number(options.timeoutMs) : 0;
+  let controller = null;
+  let timeoutId = null;
+
   try {
-    const resp = await fetch(url, { method: 'GET', cache: 'no-store' });
+    const fetchOpts = { method: 'GET', cache: 'no-store' };
+    if (timeoutMs > 0 && typeof AbortController === 'function') {
+      controller = new AbortController();
+      fetchOpts.signal = controller.signal;
+    }
+
+    const fetchPromise = fetch(url, fetchOpts);
+    const resp = timeoutMs > 0
+      ? await Promise.race([
+          fetchPromise,
+          new Promise((_, reject) => {
+            timeoutId = setTimeout(() => {
+              if (controller) {
+                try { controller.abort(); } catch (e) {}
+              }
+              reject(new Error(`Timeout mengambil ${label}`));
+            }, timeoutMs);
+          })
+        ])
+      : await fetchPromise;
+
     if (resp.status === 404) {
       return {
         opKey,
@@ -668,6 +787,7 @@ async function fetchSingleOnlineDbOperatorDoc(opKey, expectedCount = 0) {
         expectedCount: Number(expectedCount) || 0,
         fileName: '',
         updatedAt: '',
+        fingerprint: '',
         payload: null,
         networkError: false,
         error: ''
@@ -679,6 +799,9 @@ async function fetchSingleOnlineDbOperatorDoc(opKey, expectedCount = 0) {
     const docJson = await resp.json();
     const extracted = extractAdminSavePayloadFromFirestoreDoc(docJson, opKey);
     const stats = inspectOnlinePayloadStats(extracted.payload, expectedCount);
+    const fingerprint = stats.hasData
+      ? buildOnlinePayloadFingerprint(extracted.payload, extracted.updatedAt, extracted.fileName)
+      : '';
 
     return {
       opKey,
@@ -693,6 +816,7 @@ async function fetchSingleOnlineDbOperatorDoc(opKey, expectedCount = 0) {
       expectedCount: stats.expectedCount,
       fileName: extracted.fileName,
       updatedAt: extracted.updatedAt,
+      fingerprint,
       payload: stats.hasData ? extracted.payload : null,
       networkError: false,
       error: ''
@@ -711,14 +835,20 @@ async function fetchSingleOnlineDbOperatorDoc(opKey, expectedCount = 0) {
       expectedCount: Number(expectedCount) || 0,
       fileName: '',
       updatedAt: '',
+      fingerprint: '',
       payload: null,
       networkError: true,
       error: err && err.message ? err.message : `Gagal memuat ${label}`
     };
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+      timeoutId = null;
+    }
   }
 }
 
-async function fetchOnlineDbOperatorCatalog(expectedCounts = null) {
+async function fetchOnlineDbOperatorCatalog(expectedCounts = null, options = {}) {
   let counts = expectedCounts;
   if (!counts) {
     const state = await getMasterCacheAndCountsFromStorage();
@@ -726,7 +856,7 @@ async function fetchOnlineDbOperatorCatalog(expectedCounts = null) {
   }
 
   const entries = await Promise.all(
-    MASTER_OPERATOR_KEYS.map(opKey => fetchSingleOnlineDbOperatorDoc(opKey, Number(counts[opKey]) || 0))
+    MASTER_OPERATOR_KEYS.map(opKey => fetchSingleOnlineDbOperatorDoc(opKey, Number(counts[opKey]) || 0, options))
   );
 
   const byOperator = {};
@@ -745,6 +875,258 @@ async function fetchOnlineDbOperatorCatalog(expectedCounts = null) {
     entries,
     byOperator,
     error: firstError
+  };
+}
+
+async function syncOnlineDbOperatorUpdateToStorage(opKey = '', options = {}) {
+  const forcePrePlay = Boolean(options && options.forcePrePlay);
+  const timeoutMs = Number(options && options.timeoutMs) > 0 ? Number(options.timeoutMs) : 3500;
+
+  let current;
+  try {
+    current = await chrome.storage.local.get([
+      'onlineDbAdminMode',
+      'savedMacro',
+      'macroRunning',
+      'operatorStandardCounts',
+      'activePreset'
+    ]);
+  } catch (err) {
+    return { ok: false, fallbackUsed: true, updated: false, error: 'Gagal membaca storage lokal.' };
+  }
+
+  const saved = current && current.savedMacro;
+  if (!current || current.onlineDbAdminMode !== true || !saved || saved.isOnlineDbTemp !== true) {
+    return { ok: false, skipped: true, updated: false, reason: 'inactive' };
+  }
+
+  if (!forcePrePlay && current.macroRunning === true) {
+    return { ok: false, skipped: true, updated: false, reason: 'running' };
+  }
+
+  const targetOp = (opKey && MASTER_OPERATOR_KEYS.includes(opKey))
+    ? opKey
+    : ((saved.onlineDbOperator && MASTER_OPERATOR_KEYS.includes(saved.onlineDbOperator))
+      ? saved.onlineDbOperator
+      : ((saved.operatorKey && MASTER_OPERATOR_KEYS.includes(saved.operatorKey))
+        ? saved.operatorKey
+        : ((current.activePreset && MASTER_OPERATOR_KEYS.includes(current.activePreset)) ? current.activePreset : '')));
+
+  if (!targetOp) {
+    return { ok: false, skipped: true, updated: false, reason: 'no_operator' };
+  }
+
+  const expectedCount = Number(current.operatorStandardCounts && current.operatorStandardCounts[targetOp]) || 0;
+  const entry = await fetchSingleOnlineDbOperatorDoc(targetOp, expectedCount, { timeoutMs });
+
+  if (!entry || entry.networkError || !entry.hasData || !entry.payload) {
+    return {
+      ok: false,
+      fallbackUsed: true,
+      updated: false,
+      entry,
+      error: (entry && entry.error) ? entry.error : `Data ${targetOp} kosong atau tidak terhubung.`
+    };
+  }
+
+  let latestCheck;
+  try {
+    latestCheck = await chrome.storage.local.get(['onlineDbAdminMode', 'savedMacro', 'macroRunning']);
+  } catch (err) {
+    return { ok: false, skipped: true, updated: false, reason: 'storage_error' };
+  }
+
+  const latestSaved = latestCheck && latestCheck.savedMacro;
+  if (!latestCheck || latestCheck.onlineDbAdminMode !== true || !latestSaved || latestSaved.isOnlineDbTemp !== true) {
+    return { ok: false, skipped: true, updated: false, reason: 'cancelled' };
+  }
+
+  if (!forcePrePlay && latestCheck.macroRunning === true) {
+    return { ok: false, skipped: true, updated: false, reason: 'running' };
+  }
+
+  const existingFp = String(latestSaved.onlineSyncFingerprint || '');
+  const existingTs = String(latestSaved.onlineUpdatedAt || '');
+  if (existingFp && entry.fingerprint && existingFp === entry.fingerprint) {
+    return { ok: true, updated: false, entry, savedMacro: latestSaved };
+  }
+  if (!existingFp && existingTs && entry.updatedAt && existingTs === entry.updatedAt) {
+    return { ok: true, updated: false, entry, savedMacro: latestSaved };
+  }
+
+  if (typeof persistImportedMacroFile !== 'function') {
+    return { ok: false, fallbackUsed: true, updated: false, error: 'Parser belum siap.' };
+  }
+
+  try {
+    const result = await persistImportedMacroFile(
+      entry.fileName || latestSaved.fileName || `${targetOp}_Online.json`,
+      entry.payload,
+      {
+        isOnlineDbTemp: true,
+        forcedOperatorKey: targetOp,
+        onlineUpdatedAt: entry.updatedAt,
+        onlineSyncFingerprint: entry.fingerprint,
+        preserveSessionSelection: true
+      }
+    );
+    return {
+      ok: true,
+      updated: true,
+      entry,
+      result,
+      savedMacro: result.savedMacro,
+      headerMeta: result.headerMeta
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      fallbackUsed: true,
+      updated: false,
+      entry,
+      error: err && err.message ? err.message : 'Gagal memperbarui data ONLINE DB.'
+    };
+  }
+}
+
+function createOnlineDbLiveSyncController(options = {}) {
+  const getContext = typeof options.getContext === 'function'
+    ? options.getContext
+    : (() => ({ active: false, paused: false }));
+  const onTick = typeof options.onTick === 'function'
+    ? options.onTick
+    : (async () => {});
+  const intervalMs = Math.max(1500, Number(options.intervalMs) || 4000);
+
+  let timerId = null;
+  let active = false;
+  let paused = false;
+  let epoch = 0;
+  let inFlightPromise = null;
+
+  const clearScheduledTimer = () => {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+      timerId = null;
+    }
+  };
+
+  const scheduleNext = (expectedEpoch) => {
+    clearScheduledTimer();
+    if (!active || paused || expectedEpoch !== epoch) return;
+    timerId = setTimeout(() => {
+      timerId = null;
+      runTick(expectedEpoch);
+    }, intervalMs);
+  };
+
+  const runTick = async (expectedEpoch) => {
+    if (!active || paused || expectedEpoch !== epoch) return;
+    const ctx = getContext() || {};
+    if (!ctx.active || ctx.paused) {
+      if (!ctx.active) {
+        stop();
+      } else {
+        pause();
+      }
+      return;
+    }
+
+    if (inFlightPromise) {
+      scheduleNext(expectedEpoch);
+      return;
+    }
+
+    inFlightPromise = (async () => {
+      try {
+        await onTick(ctx);
+      } catch (e) {}
+    })();
+
+    try {
+      await inFlightPromise;
+    } finally {
+      inFlightPromise = null;
+      if (active && !paused && expectedEpoch === epoch) {
+        const afterCtx = getContext() || {};
+        if (afterCtx.active && !afterCtx.paused) {
+          scheduleNext(expectedEpoch);
+        } else if (!afterCtx.active) {
+          stop();
+        } else {
+          pause();
+        }
+      }
+    }
+  };
+
+  const start = (runImmediate = false) => {
+    active = true;
+    paused = false;
+    epoch += 1;
+    const myEpoch = epoch;
+    clearScheduledTimer();
+    if (runImmediate) {
+      runTick(myEpoch);
+    } else {
+      scheduleNext(myEpoch);
+    }
+  };
+
+  const pause = () => {
+    paused = true;
+    epoch += 1;
+    clearScheduledTimer();
+  };
+
+  const resume = (runImmediate = false) => {
+    if (!active) {
+      start(runImmediate);
+      return;
+    }
+    if (!paused) return;
+    paused = false;
+    epoch += 1;
+    const myEpoch = epoch;
+    clearScheduledTimer();
+    if (runImmediate) {
+      runTick(myEpoch);
+    } else {
+      scheduleNext(myEpoch);
+    }
+  };
+
+  const stop = () => {
+    active = false;
+    paused = false;
+    epoch += 1;
+    clearScheduledTimer();
+  };
+
+  const syncState = (shouldRun, isPaused, runImmediateOnActivate = false) => {
+    if (!shouldRun) {
+      stop();
+      return;
+    }
+    if (isPaused) {
+      if (!active) active = true;
+      pause();
+      return;
+    }
+    if (!active || paused) {
+      start(runImmediateOnActivate);
+    }
+  };
+
+  return {
+    start,
+    pause,
+    resume,
+    stop,
+    syncState,
+    isActive: () => active,
+    isPaused: () => paused,
+    isInFlight: () => Boolean(inFlightPromise)
   };
 }
 

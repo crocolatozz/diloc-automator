@@ -2122,13 +2122,16 @@ async function runMultiRowMacro(rowsPayload, startLoc, speedMs, runMeta = {}, se
     }
     isRunning = false;
     activeAbortCallback = null;
-    syncRunningState(false);
   }
 
-  // Auto-reset hanya 3 pengaturan (randomMode, typingSpeedMs, rowCount) jika pengisian 100% sukses tanpa batal/rem
+  // Auto-reset hanya 3 pengaturan (randomMode, typingSpeedMs, rowCount) + state ONLINE DB jika pengisian 100% sukses tanpa batal/rem
   const isFullSuccess = !abortedByUser && !stoppedByBrake && filledCellsCount > 0;
-  if (isFullSuccess) {
-    await autoResetSettingsAfterExecution();
+  try {
+    if (isFullSuccess) {
+      await autoResetSettingsAfterExecution();
+    }
+  } finally {
+    syncRunningState(false);
   }
 
   if (session) {

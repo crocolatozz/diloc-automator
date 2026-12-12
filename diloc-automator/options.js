@@ -22,6 +22,11 @@ let lastPreviewResults = [];
 let isMacroRunning = false;
 let isSyncingFromStorage = false;
 let loadedMacroIsOnlineTemp = false;
+let onlineDbAdminMode = false;
+let loadedOnlineUpdatedAt = "";
+let onlineOptionsLiveSync = null;
+
+const ONLINE_OPTIONS_SYNC_INTERVAL_MS = 4000;
 
 const PRESET_NAMES = {
   operator1: "Operator 1",
@@ -66,7 +71,7 @@ function getExtensionVersion() {
       }
     }
   } catch (e) {}
-  return '2.3.0';
+  return '2.3.1';
 }
 
 function syncOptionsVersionBadge() {
@@ -541,6 +546,46 @@ function renderStatsBadges(randomizableCount, lockedTotal, zeroCount, textCount,
   initCustomTooltips(statsBadges);
 }
 
+function isOptionsOnlineLiveSyncEligible() {
+  return Boolean(
+    onlineDbAdminMode &&
+    loadedMacroIsOnlineTemp &&
+    Array.isArray(loadedSequence) &&
+    loadedSequence.length > 0 &&
+    activePreset &&
+    PRESET_SHORT_LABELS[activePreset]
+  );
+}
+
+function ensureOptionsOnlineLiveSyncController() {
+  if (!onlineOptionsLiveSync && typeof createOnlineDbLiveSyncController === 'function') {
+    onlineOptionsLiveSync = createOnlineDbLiveSyncController({
+      intervalMs: ONLINE_OPTIONS_SYNC_INTERVAL_MS,
+      getContext: () => ({
+        active: isOptionsOnlineLiveSyncEligible(),
+        paused: Boolean(isMacroRunning)
+      }),
+      onTick: async () => {
+        if (!isOptionsOnlineLiveSyncEligible() || isMacroRunning) return;
+        if (typeof syncOnlineDbOperatorUpdateToStorage === 'function') {
+          await syncOnlineDbOperatorUpdateToStorage(activePreset, { timeoutMs: 3200 });
+        }
+      }
+    });
+  }
+  return onlineOptionsLiveSync;
+}
+
+function syncOptionsOnlineLiveSyncState(runImmediateOnActivate = false) {
+  const ctrl = ensureOptionsOnlineLiveSyncController();
+  if (!ctrl) return;
+  ctrl.syncState(
+    isOptionsOnlineLiveSyncEligible(),
+    Boolean(isMacroRunning),
+    Boolean(runImmediateOnActivate)
+  );
+}
+
 function renderAll() {
   syncToolbarState();
 
@@ -548,6 +593,9 @@ function renderAll() {
     lastCells = [];
     lastPreviewResults = [];
     setPillContent(renderIcon('warn', { className: 'icon-amber-light', size: 15 }), "Belum ada file .pmr / .json dimuat");
+    if (activeFilePill) {
+      activeFilePill.title = '';
+    }
     renderMismatchBanner(0);
     if (statsBadges) statsBadges.innerHTML = "";
     if (tableContainer) {
@@ -576,6 +624,14 @@ function renderAll() {
     ? `${loadedFileName} (${cells.length} data · ${importedTs})`
     : `${loadedFileName} (${cells.length} data)`;
   setPillContent(renderIcon('file', { className: 'icon-sky-light', size: 15 }), pillText);
+  if (activeFilePill) {
+    const wibUpdated = (loadedMacroIsOnlineTemp && loadedOnlineUpdatedAt && typeof formatWibTimestamp === 'function')
+      ? formatWibTimestamp(loadedOnlineUpdatedAt, '')
+      : '';
+    activeFilePill.title = wibUpdated
+      ? `${pillText} · ONLINE DB · Diperbarui: ${wibUpdated}`
+      : pillText;
+  }
   renderMismatchBanner(cells.length);
 
   const validSelectedCount = Array.from(selectedSet).filter(idx => (
@@ -798,6 +854,9 @@ if (macroFileOptions) {
         loadedFileName = result.savedMacro.fileName;
         loadedFileImportedAt = result.savedMacro.importedAt || '';
         loadedMacroIsOnlineTemp = Boolean(result.savedMacro.isOnlineDbTemp);
+        loadedOnlineUpdatedAt = (loadedMacroIsOnlineTemp && typeof result.savedMacro.onlineUpdatedAt === 'string')
+          ? result.savedMacro.onlineUpdatedAt
+          : '';
         macrosByPreset = result.macrosByPreset || macrosByPreset;
         operatorStandardCounts = normalizeStandardCounts(result.operatorStandardCounts, null, macrosByPreset);
         activePreset = result.activePreset;
@@ -812,6 +871,7 @@ if (macroFileOptions) {
         }
 
         hideOptionsAlert();
+        syncOptionsOnlineLiveSyncState(false);
         renderAll();
         notifySaved(`${loadedFileName} dimuat (${result.totalCells} data)`);
       } catch (err) {
@@ -1073,10 +1133,12 @@ async function performClearLoadedFile() {
   loadedFileName = '';
   loadedFileImportedAt = '';
   loadedMacroIsOnlineTemp = false;
+  loadedOnlineUpdatedAt = '';
   activePreset = '';
   headerMeta = [];
   selectedSet = new Set();
   hideOptionsAlert();
+  syncOptionsOnlineLiveSyncState(false);
   try {
     await chrome.storage.local.remove(['savedMacro', 'activePreset', 'headerMeta', 'fileSourceType']);
     await chrome.storage.local.set({ selectedCellIndices: [] });
@@ -1217,6 +1279,10 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
         : '';
       tableDirty = true;
     }
+    if (changes.onlineDbAdminMode) {
+      onlineDbAdminMode = Boolean(changes.onlineDbAdminMode.newValue);
+      tableDirty = true;
+    }
     if (changes.savedMacro) {
       const val = changes.savedMacro.newValue;
       if (val && Array.isArray(val.sequence) && val.sequence.length > 0) {
@@ -1231,6 +1297,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
           loadedFileName = val.fileName || 'macro.pmr';
           loadedFileImportedAt = val.importedAt || '';
           loadedMacroIsOnlineTemp = isOnlineTemp;
+          loadedOnlineUpdatedAt = (isOnlineTemp && typeof val.onlineUpdatedAt === 'string') ? val.onlineUpdatedAt : '';
           if (!changes.activePreset) {
             activePreset = resolved;
           }
@@ -1239,12 +1306,14 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
           loadedFileName = '';
           loadedFileImportedAt = '';
           loadedMacroIsOnlineTemp = false;
+          loadedOnlineUpdatedAt = '';
         }
       } else {
         loadedSequence = [];
         loadedFileName = '';
         loadedFileImportedAt = '';
         loadedMacroIsOnlineTemp = false;
+        loadedOnlineUpdatedAt = '';
         if (!changes.activePreset) {
           activePreset = '';
         }
@@ -1299,9 +1368,16 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 
     if (tableDirty) {
       renderAllPreservingSearchFocus();
+      syncOptionsOnlineLiveSyncState(Boolean(changes.onlineDbAdminMode && changes.onlineDbAdminMode.newValue));
     }
   } finally {
     isSyncingFromStorage = false;
+  }
+});
+
+window.addEventListener('beforeunload', () => {
+  if (onlineOptionsLiveSync) {
+    onlineOptionsLiveSync.stop();
   }
 });
 
@@ -1312,6 +1388,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const data = await chrome.storage.local.get([...UNIFIED_STORAGE_KEYS, 'fileSourceType']);
   isMacroRunning = Boolean(data.macroRunning);
+  onlineDbAdminMode = Boolean(data.onlineDbAdminMode);
 
   macrosByPreset = (data.macrosByPreset && typeof data.macrosByPreset === 'object')
     ? { ...data.macrosByPreset }
@@ -1354,6 +1431,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       loadedFileName = data.savedMacro.fileName || 'macro.pmr';
       loadedFileImportedAt = data.savedMacro.importedAt || '';
       loadedMacroIsOnlineTemp = isOnlineTemp;
+      loadedOnlineUpdatedAt = (isOnlineTemp && typeof data.savedMacro.onlineUpdatedAt === 'string') ? data.savedMacro.onlineUpdatedAt : '';
       if (isOnlineTemp) {
         activePreset = (data.savedMacro.onlineDbOperator && PRESET_SHORT_LABELS[data.savedMacro.onlineDbOperator])
           ? data.savedMacro.onlineDbOperator
@@ -1372,6 +1450,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     loadedFileName = '';
     loadedFileImportedAt = '';
     loadedMacroIsOnlineTemp = false;
+    loadedOnlineUpdatedAt = '';
     activePreset = '';
     try {
       await chrome.storage.local.remove(['savedMacro', 'activePreset', 'headerMeta', 'fileSourceType']);
@@ -1409,8 +1488,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderAll();
   }
 
+  syncOptionsOnlineLiveSyncState(true);
+
   // Background auto-sync ringan saat halaman Options dibuka
   syncOperatorStandardCountsToStorage({ background: true, forcePull: true }).then(() => {
     renderAllPreservingSearchFocus();
+    syncOptionsOnlineLiveSyncState(false);
   });
 });

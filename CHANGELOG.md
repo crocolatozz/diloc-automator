@@ -2,6 +2,15 @@
 
 Semua perubahan penting pada proyek **DILOC Automator** (sebelumnya *PMR Web Runner*) dicatat dalam file ini.
 
+## [2.3.1] - 2026-12-12
+
+### Added
+- **Tombol Exit Cepat ONLINE DB di Mini Window Import (`icons.js`, `import.html`, `import.js`):** Menambahkan tombol `Exit` beraksen merah lembut (`#exitOnlineDbBtn` dengan ikon SVG `logOut`) di pojok kiri atas dalam kotak selector `#onlineSelectorBox` (tanpa tombol refresh manual) agar admin dapat keluar cepat ke upload `.pmr / .json` tanpa menghapus preset centang pengguna dan tetap muat tanpa scrollbar pada ukuran `420×320`.
+- **Live Sync Otomatis, Pre-Play Fetch & Stempel Waktu WIB (`firestore-sync.js`, `parser.js`, `popup.js`, `options.js`):** Menambahkan `createOnlineDbLiveSyncController` (`single-flight` dengan proteksi anti-flicker berbasis fingerprint FNV-1a), `syncOnlineDbOperatorUpdateToStorage` (dengan fallback aman saat offline/error), jeda live sync otomatis saat eksekusi `Play`, *pre-play fetch* terbaru sebelum `START_MACRO`, serta helper `formatWibTimestamp` (`DD/MM/YYYY HH:mm WIB`) untuk tooltip kartu Operator Import, Status Card Popup, dan pil file aktif Options.
+
+### Changed
+- **Urutan Reset Pasca-Eksekusi & Sinkronisasi Versi `v2.3.1` (`content.js`, `manifest.json`, `popup.html`, `options.html`, `options.js`, `index.html`, `README.txt`, `README.md`, `CHANGELOG.md`):** Menjalankan `autoResetSettingsAfterExecution()` pada kondisi tuntas 100% sebelum `syncRunningState(false)` agar `popup.js`/`options.js` tidak sempat melanjutkan live sync dari state lama, resume live sync otomatis saat `Stop`/rem darurat, serta memperbarui versi ke `2.3.1` tanpa mengubah tata letak `v2.3.0`/`v2.2.2`.
+
 ## [2.3.0] - 2026-12-12
 
 ### Added
