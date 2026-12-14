@@ -2,6 +2,27 @@
 
 Semua perubahan penting pada proyek **DILOC Automator** (sebelumnya *PMR Web Runner*) dicatat dalam file ini.
 
+## [Workbench v1.4.0 + Firestore adminDocMap Patch] - 2026-12-14
+
+### Changed
+- **Revisi Kontrol & Responsivitas Workbench Sandbox (`index.html`, `workbench.css`, `workbench-app.js`, `README.md`):**
+  - Menghapus tombol `#reload-btn` di topbar dan menyatukan reload ekstensi + tab aktif + popup ke `#nav-reload-btn` (`reloadWorkbenchAll()` dengan `loadGeneration` guards `manifestLoadSeq` & `popupLoadSeq`).
+  - Menambahkan tombol tutup cepat `×` (`#close-devtools-btn`) di samping `#clear-console-btn` pada header DevTools lengkap dengan sinkronisasi `#devtools-toggle-btn` dan pembersihan listener drag/resize aktif (`cleanupActiveDrag()`).
+  - Menghapus seluruh UI dan loader Side Panel (`#sidepanel-toggle-btn`, `#side-panel-container`, CSS & handler terkait) dengan mempertahankan stub no-op aman `chrome.sidePanel`.
+  - Mempercepat injeksi dummy `.pmr` (`167`/`51`/`44 Sel`) secara instan (tanpa blocking menunggu jaringan Firestore) serta stay-mounted lintas buka/tutup popup hingga `Reset Storage` atau diganti file lain.
+  - Menyempurnakan layout vertikal HP (`100dvh`, wrapping topbar/navbar/quickbar/DevTools) dan mengunci lebar `.ext-popup-popover` presisi `300px` (`max-width: calc(100vw - 16px)`) tanpa celah kosong di sisi kanan.
+- **Penyelarasan ID Dokumen Firestore `diloc_admin_mode` (`diloc-automator/firebase-config.js`, `diloc-automator/firestore-sync.js`):** Mengubah `adminDocMap` dan fallback `getFirebaseConfigSafe()` menjadi `oplap_1`, `oplap_2`, `oplap_3` seragam dengan `diloc_master_parameter`, sambil tetap mempertahankan label tampilan kartu UI `OPERATOR 1`, `OPERATOR 2`, `OPERATOR 3`.
+
+### Fixed
+- **Perbaikan HTTP 404 Mini Window `import.html` (`workbench-app.js`):** Menambahkan `normalizeExtRelativePath()` agar URL dari `chrome.runtime.getURL('import.html')` (`./diloc-automator/import.html`) tidak lagi ter-prefix ganda menjadi `./diloc-automator/./diloc-automator/import.html`, serta menjaga popup tidak tertutup paksa saat mini window dibuka/difokuskan.
+
+## [Workbench v1.4.0] - 2026-12-14
+
+### Changed
+- **Upgrade Arsitektur Modular Preview Sandbox (`index.html`, `workbench.css`, `workbench-simulators.js`, `workbench-app.js`, `README.md`):** Memecah simulator root dari `index.html` monolitik menjadi modul klasik murni (`workbench.css` + `workbench-simulators.js` + `workbench-app.js`) tanpa bundler/ESM/CDN dengan tetap mempertahankan 100% kode ekstensi `diloc-automator/` (`v2.3.1`) apa adanya.
+- **Chrome Native UI & Multi-Tab Engine (`workbench.css`, `workbench-app.js`):** Mengunci lebar tab browser `200px` (`flex: 0 0 200px`), menyediakan New Tab (`+`), Address Bar dengan overlay fallback `X-Frame-Options`/CSP, ikon ekstensi bersih di toolbar yang langsung membuka Popup Popover `300px` (tanpa menu dropdown terpisah), DevTools Drawer dengan resizer drag, tombol `Copy` per payload & `Copy All Log` (`copyTextSafe`), serta Floating Mini Window (`chrome.windows.create` / `window.open`) dengan drag, resize, dan viewport clamping.
+- **Proteksi Injeksi `srcdoc`, Replay Klik & Listener MV3 (`workbench-simulators.js`, `workbench-app.js`):** Menambahkan pembungkus aman `history.replaceState`/`pushState`, normalisasi deterministik aset (`resolveExtAssetUrl` & `rewriteExtensionAssetHtml`), `wrappedFetch` dengan timeout `AbortController` 15 detik, detektor kesiapan listener klik + anti-rekursi `WeakSet`, pengamanan auto-dismiss popup (`filePickerGuardUntil` & `popupOpenGuardUntil`), serta `dispatchMessageToListeners` & `broadcastStorageChange` yang tidak berhenti pada `return false` dan mencatat error listener ke Console Log tanpa menghapus listener secara diam-diam.
+
 ## [2.3.1] - 2026-12-12
 
 ### Added

@@ -23,9 +23,9 @@ function getFirebaseConfigSafe() {
     },
     adminCollectionName: String(cfg.adminCollectionName || 'diloc_admin_mode').trim(),
     adminDocMap: {
-      operator1: String(adminDocMap.operator1 || 'OPERATOR 1').trim(),
-      operator2: String(adminDocMap.operator2 || 'OPERATOR 2').trim(),
-      operator3: String(adminDocMap.operator3 || 'OPERATOR 3').trim()
+      operator1: String(adminDocMap.operator1 || 'oplap_1').trim(),
+      operator2: String(adminDocMap.operator2 || 'oplap_2').trim(),
+      operator3: String(adminDocMap.operator3 || 'oplap_3').trim()
     }
   };
 }
@@ -723,12 +723,13 @@ function buildOnlinePayloadFingerprint(payload, updatedAt = '', fileName = '') {
 async function fetchSingleOnlineDbOperatorDoc(opKey, expectedCount = 0, options = {}) {
   const cfg = getFirebaseConfigSafe();
   const docId = cfg.adminDocMap[opKey];
-  const label = docId || (opKey === 'operator2' ? 'OPERATOR 2' : (opKey === 'operator3' ? 'OPERATOR 3' : 'OPERATOR 1'));
+  const displayLabel = opKey === 'operator2' ? 'OPERATOR 2' : (opKey === 'operator3' ? 'OPERATOR 3' : 'OPERATOR 1');
 
   if (!docId) {
     return {
       opKey,
-      docId: label,
+      docId: '',
+      label: displayLabel,
       exists: false,
       hasData: false,
       disabled: true,
@@ -767,7 +768,7 @@ async function fetchSingleOnlineDbOperatorDoc(opKey, expectedCount = 0, options 
               if (controller) {
                 try { controller.abort(); } catch (e) {}
               }
-              reject(new Error(`Timeout mengambil ${label}`));
+              reject(new Error(`Timeout mengambil ${displayLabel}`));
             }, timeoutMs);
           })
         ])
@@ -776,7 +777,8 @@ async function fetchSingleOnlineDbOperatorDoc(opKey, expectedCount = 0, options 
     if (resp.status === 404) {
       return {
         opKey,
-        docId: label,
+        docId,
+        label: displayLabel,
         exists: false,
         hasData: false,
         disabled: true,
@@ -794,7 +796,7 @@ async function fetchSingleOnlineDbOperatorDoc(opKey, expectedCount = 0, options 
       };
     }
     if (!resp.ok) {
-      throw new Error(`HTTP ${resp.status} (${label})`);
+      throw new Error(`HTTP ${resp.status} (${displayLabel})`);
     }
     const docJson = await resp.json();
     const extracted = extractAdminSavePayloadFromFirestoreDoc(docJson, opKey);
@@ -805,7 +807,8 @@ async function fetchSingleOnlineDbOperatorDoc(opKey, expectedCount = 0, options 
 
     return {
       opKey,
-      docId: label,
+      docId,
+      label: displayLabel,
       exists: true,
       hasData: stats.hasData,
       disabled: !stats.hasData,
@@ -824,7 +827,8 @@ async function fetchSingleOnlineDbOperatorDoc(opKey, expectedCount = 0, options 
   } catch (err) {
     return {
       opKey,
-      docId: label,
+      docId,
+      label: displayLabel,
       exists: false,
       hasData: false,
       disabled: true,
@@ -838,7 +842,7 @@ async function fetchSingleOnlineDbOperatorDoc(opKey, expectedCount = 0, options 
       fingerprint: '',
       payload: null,
       networkError: true,
-      error: err && err.message ? err.message : `Gagal memuat ${label}`
+      error: err && err.message ? err.message : `Gagal memuat ${displayLabel}`
     };
   } finally {
     if (timeoutId !== null) {
