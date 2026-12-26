@@ -188,8 +188,9 @@ function resolveCleanExportValue(cell, meta = null) {
       .map(o => String(o ?? '').trim())
       .filter(txt => txt !== '' && !/^(select\.{0,3}|pilih\.{0,3}|-+|--.*)?$/i.test(txt));
     if (validOpts.length > 0) {
-      const idx = Math.min(validOpts.length - 1, Math.max(0, (Number(cell.arrowStepIndex) || 1) - 1));
-      return validOpts[idx];
+      const picked = validOpts[Math.max(0, (Number(cell.arrowStepIndex) || 1) - 1)];
+      // Urutan di luar daftar tetap diekspor sebagai token, jangan ditebak ke opsi terakhir
+      return picked ?? String(cell.rawValue ?? '');
     }
     return String(cell.rawValue ?? '');
   }

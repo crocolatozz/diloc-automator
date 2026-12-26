@@ -5,9 +5,13 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node -e \"console.log('Static site ready')\""
+    "build": "node -e \"console.log('Static site ready')\"",
+    "test": "node --test tests/extension.test.js"
   },
   "dependencies": {
     "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
   }
 }

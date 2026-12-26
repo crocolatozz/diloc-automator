@@ -2,6 +2,15 @@
 
 Semua perubahan penting pada proyek **DILOC Automator** (sebelumnya *PMR Web Runner*) dicatat dalam file ini.
 
+## [2.4.1] - 2026-12-26
+
+### Fixed
+- **Dropdown Tidak Cocok (`content.js`, `randomizer.js`):** Dropdown yang teks/urutan opsinya tidak tersedia dibiarkan apa adanya, tidak dihitung terisi, dan dilaporkan per jam dan kolom di modal akhir. Sebelumnya urutan berlebih dipaksa ke opsi terakhir, termasuk saat Export JSON.
+- **Status Selesai Palsu (`content.js`):** Jika baris terisi kurang dari jumlah yang diminta atau ada dropdown gagal, modal akhir menjadi "Pengisian Belum Lengkap" dan setting tidak di-reset.
+
+### Added
+- **Tes End-to-End (`tests/extension.test.js`, `package.json`):** `npm test` memuat ekstensi asli di Chromium.
+
 ## [2.4.0] - 2026-12-26
 
 ### Added

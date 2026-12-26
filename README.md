@@ -1,4 +1,4 @@
-# DILOC Automator (`v2.4.0`)
+# DILOC Automator (`v2.4.1`)
 
 Ekstensi Google Chrome / Microsoft Edge (**Manifest V3**) berbasis **100% Vanilla HTML5, CSS3, dan ES6+ JavaScript** untuk mengotomatiskan pengisian form web **E-Logsheet DILOC** dari file macro **`.pmr`** (PyMacroRecord) maupun **`.json`** (PMR Editor & format native **DILOC Automator**), lengkap dengan sinkronisasi master parameter terpusat **Cloud Firestore** (Read-Only REST API), mode **ONLINE DB** sementara dengan *live sync* otomatis dari koleksi `diloc_admin_mode`, acak digit pintar kontekstual (`±1` s/d `±3`), pemetaan dropdown panah 1-to-1, Export/Import preset JSON, modal progres 3 fase, Web Worker anti-throttle tab background, dan **Smooth Dark Mode**.
 
@@ -23,6 +23,7 @@ Ekstensi Google Chrome / Microsoft Edge (**Manifest V3**) berbasis **100% Vanill
     ├── AI_RULES.md                 # Standar koding, CSP Manifest V3, dan aturan hemat token
     ├── CHANGELOG.md                # Catatan riwayat perubahan versi
     ├── README.md                   # Dokumentasi utama proyek
+    ├── tests/                      # Tes end-to-end ekstensi (Playwright)
     └── diloc-automator/            # Folder inti ekstensi Manifest V3 (siap Load Unpacked)
         ├── manifest.json
         ├── firebase-config.js
@@ -46,6 +47,10 @@ Ekstensi Google Chrome / Microsoft Edge (**Manifest V3**) berbasis **100% Vanill
 1. Jalankan server preview (`npm run dev`), lalu buka `http://localhost:3000`.
 2. **Universal Chrome Extension Workbench v1.4.0** (`index.html`, `workbench.css`, `workbench-simulators.js`, `workbench-app.js`) mengunci target ke folder `diloc-automator` dan menyediakan browser multi-tab Chrome native (tab terkunci `200px`, New Tab `+`, satu tombol reload terpadu di navbar, Address Bar, Popup Popover `300px` presisi tanpa space kosong di mobile/desktop, DevTools Drawer dengan tombol tutup `×` & `Copy` / `Copy All Log`, injeksi dummy stay-mounted instan, serta Floating Mini Window untuk `import.html`).
 3. Gunakan tab simulator `https://diloc.local/elogsheet/160` (`161` / `162`), tombol **Dummy .pmr**, **Options**, serta **Console Log / Mock Storage Inspector** untuk menguji seluruh alur ekstensi tanpa menyentuh kode inti di `diloc-automator/`.
+
+## Menjalankan Tes
+
+`npm install`, `npx playwright install chromium` (sekali saja), lalu `npm test`. Tes memuat ekstensi asli di Chromium dengan halaman DILOC tiruan dan tanpa akses Firestore.
 
 ## Cara Pasang ke Browser (Load Unpacked)
 
