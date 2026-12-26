@@ -3,7 +3,7 @@ let isModalOpen = false;
 let lastFocusedParamCell = null;
 let lastLockedClickCell = null;
 let lastFilledInput = null;
-// Override "Luar Jam Aktif": hanya aktif selama satu eksekusi START_MACRO.
+// Override "Di Luar Jam Aktif": hanya aktif selama satu eksekusi START_MACRO.
 let allowOutsideShift = false;
 let lastOutsideShiftClickCtrl = null;
 let activeAbortCallback = null;
@@ -528,7 +528,7 @@ function findAutoDetectStartLocation() {
 
   return {
     title: "Tidak Ada Baris Kosong",
-    error: "Semua baris shift aktif sudah terisi atau jam logsheet belum tiba. Untuk mengisi di luar jam aktif, nyalakan \"Luar Jam Aktif\" di popup lalu klik sel awalnya.",
+    error: "Semua baris shift aktif sudah terisi atau jam logsheet belum tiba. Untuk mengisi di luar jam aktif, nyalakan \"Di Luar Jam Aktif\" di popup lalu klik sel awalnya.",
     icon: "clock"
   };
 }
@@ -541,7 +541,7 @@ function describeLockedStart(rowTime, lock) {
   if (lock.outsideShift && !allowOutsideShift) {
     return {
       title: "Di Luar Jam Aktif",
-      error: `Sel pada ${phrase} di luar jam aktif. Jika DILOC mengizinkan, nyalakan "Luar Jam Aktif" di popup lalu Play lagi.`,
+      error: `Sel pada ${phrase} di luar jam aktif. Jika DILOC mengizinkan, nyalakan "Di Luar Jam Aktif" di popup lalu Play lagi.`,
       icon: 'clock'
     };
   }

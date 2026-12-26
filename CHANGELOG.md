@@ -8,6 +8,9 @@ Semua perubahan penting pada proyek **DILOC Automator** (sebelumnya *PMR Web Run
 - **Peringatan Posisi Lain (`popup.js`):** Posisi selain Op. Lap 1-3 disebut belum didukung, tidak lagi dianggap di luar DILOC.
 - **Salah Kenal Operator (`content.js`):** Judul halaman hanya dipakai jika alamat tidak memuat ID logsheet. Sebelumnya logsheet lain yang judulnya mengandung "Op. Lap 1" dikira Op. Lap 1.
 
+### Changed
+- **Nama Opsi (`popup.html`, `content.js`):** "Luar Jam Aktif" menjadi "Di Luar Jam Aktif".
+
 ### Removed
 - **Sandbox Preview:** Workbench (`index.html`, `workbench*`, `server.js`), `express`, dan cabang kode khusus simulator di `content.js` dihapus. Preview memakai Load unpacked di Chrome, dan tes memakai susunan kolom non-sandbox.
 

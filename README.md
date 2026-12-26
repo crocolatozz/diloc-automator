@@ -10,7 +10,7 @@ Ekstensi Google Chrome / Microsoft Edge (**Manifest V3**) berbasis **100% Vanill
 - **Sel Kosong Dilewati (`content.js`):** Parameter tanpa nilai tidak menimpa isi DILOC dan disebut di modal akhir.
 - **Smart Auto-Detect, Kursor Aktif 1-to-1 & Web Worker Anti-Throttle (`content.js`):** Memprioritaskan pengisian dari posisi kursor aktif dengan pemetaan kolom 1-to-1, otomatis mendeteksi baris kosong `.active-shift-time` dan `<select>` `"Select..."`, berjalan stabil pada kecepatan **Normal (`400 ms`)**, serta memakai 1 reusable Web Worker per eksekusi (dengan fallback CSP `setTimeout` otomatis).
 - **Proteksi DOM DILOC Nyata & Auto-Reset Selektif:** Melewati atau menghentikan pengisian secara aman saat menyentuh sel terkunci, baris luar shift (`row-outside-shift`, `Jam belum tiba`) langsung ke modal Fase 3 tanpa macet, serta mereset pengaturan eksekusi (`rowCount`, `allowOutsideShift`) saat eksekusi 100% sukses (dan membersihkan sesi sementara **ONLINE DB**).
-- **Override Luar Jam Aktif (`popup.js`, `content.js`):** Opsi per eksekusi untuk mengisi baris `row-outside-shift` yang sudah dibuka web DILOC, dimulai dari sel yang diklik. Sel terkunci dan `Jam belum tiba` tetap diblokir.
+- **Opsi Di Luar Jam Aktif (`popup.js`, `content.js`):** Opsi per eksekusi untuk mengisi baris `row-outside-shift` yang sudah dibuka web DILOC, dimulai dari sel yang diklik. Sel terkunci dan `Jam belum tiba` tetap diblokir.
 
 ## Struktur Repository
 

@@ -11,6 +11,7 @@ Cara Install / Update (Load Unpacked):
 4. Klik tombol "Load unpacked" (Muat yang belum dibuka kemasannya) dan pilih folder hasil ekstrak (atau klik ikon Reload jika menimpa folder lama).
 
 Pembaruan v2.5.1:
+- Opsi "Luar Jam Aktif" di Popup berganti nama menjadi "Di Luar Jam Aktif".
 - Peringatan membedakan posisi yang belum didukung, menu DILOC lain, dan tab di luar DILOC.
 - Logsheet posisi lain yang judulnya mirip Op. Lap 1-3 tidak lagi dikira Op. Lap 1-3.
 
