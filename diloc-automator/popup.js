@@ -24,6 +24,7 @@ let storedMacroRunning = false;
 let loadedMacroIsOnlineTemp = false;
 let onlineDbAdminMode = false;
 let loadedOnlineUpdatedAt = "";
+let loadedOnlineFilledAt = [];
 let isStartingPlayback = false;
 let isLoadingOnlineData = false;
 let onlinePopupLiveSync = null;
@@ -33,6 +34,7 @@ const ONLINE_POPUP_SYNC_INTERVAL_MS = 4000;
 const fileLabel = document.getElementById('fileLabel');
 const loadOnlineBtn = document.getElementById('loadOnlineBtn');
 const statusLineTime = document.getElementById('statusLineTime');
+const statusLineOld = document.getElementById('statusLineOld');
 const statusCard = document.getElementById('statusCard');
 const statusLineFile = document.getElementById('statusLineFile');
 const statusLineOp = document.getElementById('statusLineOp');
@@ -218,6 +220,7 @@ function renderStatusCard(totalCells, fileOp, webOp) {
     statusLineOp.innerHTML = '';
     statusLineOp.title = '';
     if (statusLineTime) statusLineTime.hidden = true;
+    if (statusLineOld) statusLineOld.hidden = true;
     statusLineOp.classList.remove('is-match', 'is-mismatch');
     return;
   }
@@ -235,6 +238,11 @@ function renderStatusCard(totalCells, fileOp, webOp) {
         ? 'Data mungkin bukan untuk jam ini. Cek sinkronisasi DILOC Editor di HP.'
         : 'Waktu terakhir data dikirim DILOC Editor';
     }
+  }
+  if (statusLineOld) {
+    const oldCount = loadedMacroIsOnlineTemp ? getOldOnlineColumns(loadedOnlineFilledAt).length : 0;
+    statusLineOld.hidden = oldCount === 0;
+    statusLineOld.textContent = `${oldCount} angka belum diperbarui > ${ONLINE_DATA_STALE_MINUTES} menit`;
   }
   const baseFileName = loadedFileName || 'macro.pmr';
 
@@ -679,6 +687,7 @@ async function sanitizeAndClearInvalidStoredMacro(data, stdCounts) {
   loadedFileName = saved.fileName || "macro.pmr";
   loadedMacroIsOnlineTemp = isOnlineTemp;
   loadedOnlineUpdatedAt = (isOnlineTemp && typeof saved.onlineUpdatedAt === 'string') ? saved.onlineUpdatedAt : "";
+  loadedOnlineFilledAt = saved.onlineFilledAt || [];
   if (isOnlineTemp) {
     activePreset = (saved.onlineDbOperator && PRESET_SHORT_LABELS[saved.onlineDbOperator])
       ? saved.onlineDbOperator
@@ -829,6 +838,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
           loadedFileName = val.fileName || "macro.pmr";
           loadedMacroIsOnlineTemp = isOnlineTemp;
           loadedOnlineUpdatedAt = (isOnlineTemp && typeof val.onlineUpdatedAt === 'string') ? val.onlineUpdatedAt : "";
+          loadedOnlineFilledAt = val.onlineFilledAt || [];
           if (!changes.activePreset) {
             activePreset = resolved;
           }
@@ -1116,6 +1126,7 @@ if (toggleBtn) {
           loadedSequence = prePlayRes.savedMacro.sequence;
           loadedFileName = prePlayRes.savedMacro.fileName || loadedFileName;
           loadedOnlineUpdatedAt = prePlayRes.savedMacro.onlineUpdatedAt || loadedOnlineUpdatedAt;
+          loadedOnlineFilledAt = prePlayRes.savedMacro.onlineFilledAt || [];
           if (Array.isArray(prePlayRes.headerMeta) && prePlayRes.headerMeta.length > 0) {
             headerMeta = prePlayRes.headerMeta;
           }
@@ -1162,7 +1173,7 @@ if (toggleBtn) {
         expectedCellCount: cells.length,
         isOnlineDbTemp: Boolean(loadedMacroIsOnlineTemp),
         onlineData: onlineAge
-          ? { ageText: onlineAge.text, isStale: onlineAge.isStale, fetchFailed: onlineFetchFailed }
+          ? { ageText: onlineAge.text, isStale: onlineAge.isStale, fetchFailed: onlineFetchFailed, oldColumns: getOldOnlineColumns(loadedOnlineFilledAt) }
           : null
       }, tab.url);
 

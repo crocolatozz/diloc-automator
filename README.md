@@ -21,7 +21,7 @@ Ekstensi Google Chrome / Microsoft Edge (**Manifest V3**) berbasis **100% Vanill
     ├── workbench-app.js            # Engine workbench (multi-tab browser, MV3 Chrome API shim, logger, & dummy injector)
     ├── server.js                   # Static Express server (port 3000) untuk preview lokal
     ├── package.json                # Konfigurasi server preview lokal
-    ├── AI_RULES.md                 # Standar koding, CSP Manifest V3, dan aturan hemat token
+    ├── CLAUDE.md                   # Panduan pengembangan untuk Claude
     ├── CHANGELOG.md                # Catatan riwayat perubahan versi
     ├── README.md                   # Dokumentasi utama proyek
     ├── tests/                      # Tes end-to-end ekstensi (Playwright)

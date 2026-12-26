@@ -262,6 +262,26 @@ function describeOnlineDataAge(updatedAt, now = Date.now()) {
   return { text: `${stamp} (${age})`, isStale: minutes > ONLINE_DATA_STALE_MINUTES };
 }
 
+// Waktu isi per sel dari DILOC Editor v1.15.0+. null = tidak perlu dicek (kosong atau
+// teks/dropdown), '' = waktunya tidak diketahui. Editor lama tidak mengirim filledAt: [].
+function extractOnlineFilledAt(payload) {
+  const cells = payload && Array.isArray(payload.cells) ? payload.cells : [];
+  if (!cells.some(c => c && c.filledAt !== undefined)) return [];
+  return cells.map(c => (
+    !c || c.type === 'text' || String(c.value ?? '').trim() === '' ? null : String(c.filledAt || '')
+  ));
+}
+
+// Nomor kolom (mulai 1) yang angkanya belum diperbarui di Editor
+function getOldOnlineColumns(filledAtList, now = Date.now()) {
+  return (Array.isArray(filledAtList) ? filledAtList : []).reduce((columns, filledAt, idx) => {
+    if (filledAt === null) return columns;
+    const ms = Date.parse(filledAt);
+    if (Number.isNaN(ms) || now - ms > ONLINE_DATA_STALE_MINUTES * 60000) columns.push(idx + 1);
+    return columns;
+  }, []);
+}
+
 function formatWibTimestamp(isoOrDate, fallback = '') {
   const dateObj = parseTimestamp(isoOrDate);
   if (!dateObj) return fallback;

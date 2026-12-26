@@ -745,6 +745,7 @@ async function persistImportedMacroFile(fileName, rawData, options = {}) {
         onlineDbOperator: matchedOp,
         onlineUpdatedAt,
         onlineSyncFingerprint,
+        onlineFilledAt: extractOnlineFilledAt(rawData),
         isIncomplete: completeness.isIncomplete,
         emptyCellCount: completeness.emptyCellCount,
         expectedCount

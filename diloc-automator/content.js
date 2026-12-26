@@ -1444,6 +1444,11 @@ function renderPhase1Confirm(session, plan, sourceDisplayLabel, onlineData = nul
     if (onlineData && onlineData.isStale) {
       onlineWarnings.push('Data mungkin bukan untuk jam ini. Cek sinkronisasi DILOC Editor di HP.');
     }
+    const oldColumns = (onlineData && onlineData.oldColumns) || [];
+    if (oldColumns.length > 0) {
+      const more = oldColumns.length > 15 ? `, +${oldColumns.length - 15} lainnya` : '';
+      onlineWarnings.push(`${oldColumns.length} angka belum diperbarui di Editor lebih dari 60 menit: kolom ${oldColumns.slice(0, 15).map(c => `#${c}`).join(', ')}${more}.`);
+    }
     const onlineNoteHtml = onlineWarnings.length > 0
       ? `<div id="pmr-online-note" class="pmr-modal-status is-warn">
           ${createInlineSvgMarkup(MODAL_SVG.clock, 16)}

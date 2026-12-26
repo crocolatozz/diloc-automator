@@ -11,7 +11,7 @@ const STATUS_OPTIONS = ['AUTO', 'MANUAL', 'OFF'];
 const minutesAgo = n => new Date(Date.now() - n * 60000).toISOString();
 
 // Format dokumen diloc_admin_mode yang dikirim DILOC Editor
-function editorDoc(values, fields = {}) {
+function editorDoc(values, fields = {}, filledAt = null) {
   const str = stringValue => ({ stringValue });
   return {
     fields: {
@@ -21,7 +21,7 @@ function editorDoc(values, fields = {}) {
       cells: {
         arrayValue: {
           values: values.map((v, i) => ({
-            mapValue: { fields: { index: { integerValue: String(i) }, tag: str(`T${i}`), type: str('number'), value: str(v), checked: { booleanValue: true } } }
+            mapValue: { fields: { index: { integerValue: String(i) }, tag: str(`T${i}`), type: str('number'), value: str(v), ...(filledAt ? { filledAt: str(filledAt[i]) } : { checked: { booleanValue: true } }) } }
           }))
         }
       }
@@ -250,6 +250,15 @@ describe('ambil dari DILOC Editor', { concurrency: 3 }, () => {
     const r = await run({ rows: openRow, online: editorDoc(VALUES, { exportedAt: minutesAgo(200) }) });
     assert.match(r.popupText, /3 jam lalu/);
     assert.match(r.first, /Data mungkin bukan untuk jam ini/);
+  });
+  test('baru disinkronkan tetapi sebagian angka lama: kolomnya disebut', async () => {
+    const r = await run({
+      rows: openRow,
+      online: editorDoc(['50.5', '51.5', '52.5', ''], { exportedAt: minutesAgo(1) }, [minutesAgo(5), minutesAgo(90), '', ''])
+    });
+    assert.match(r.popupText, /2 angka belum diperbarui/);
+    assert.match(r.first, /2 angka belum diperbarui di Editor lebih dari 60 menit: kolom #2, #3\./);
+    assert.doesNotMatch(r.first, /Data mungkin bukan/);
   });
   test('Play memakai versi terbaru dari Editor', async () => {
     const newer = ['60.1', '60.2', '60.3', '60.4'];

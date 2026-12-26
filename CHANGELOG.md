@@ -10,7 +10,11 @@ Semua perubahan penting pada proyek **DILOC Automator** (sebelumnya *PMR Web Run
 ### Added
 - **Tombol "Ambil dari DILOC Editor" (`popup.html`, `popup.js`):** Memuat `diloc_admin_mode` untuk operator tab aktif tanpa 5x klik. Jumlah baris dikunci 1 karena data hanya untuk satu jam.
 - **Umur Data (`firestore-sync.js`, `popup.js`, `content.js`):** Ditampilkan di popup dan modal konfirmasi, dengan peringatan jika lebih dari 60 menit, waktunya tidak diketahui, atau versi terbaru gagal diambil saat Play.
+- **Peringatan Angka Lama (`firestore-sync.js`, `popup.js`, `content.js`):** Dengan DILOC Editor v1.15.0+, popup dan modal konfirmasi menyebut angka yang belum diketik ulang lebih dari 60 menit walaupun datanya baru disinkronkan.
 - **Filter "Kosong" di Options (`options.html`, `options.js`).**
+
+### Changed
+- **Dokumentasi:** `CLAUDE.md` menggantikan `AI_RULES.md`. Sisa template AI Studio (`metadata.json`, `.env.example`) dihapus.
 
 ### Fixed
 - **Sel Kosong (`content.js`):** Dilewati dan dilaporkan, tidak lagi menghapus isi sel DILOC.
