@@ -46,7 +46,9 @@ function detectOperatorFromUrl(url) {
   return '';
 }
 
+// Judul hanya dipakai jika alamat tidak memuat ID logsheet, karena posisi lain bisa berjudul mirip.
 function detectOperatorFromH5() {
+  if (/\/elogsheet\/[^/?#]+/i.test(window.location.href)) return '';
   const headings = Array.from(document.querySelectorAll('h5'));
   for (const h5 of headings) {
     const text = String(h5.textContent || '');

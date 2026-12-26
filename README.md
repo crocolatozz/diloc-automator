@@ -1,4 +1,4 @@
-# DILOC Automator (`v2.5.0`)
+# DILOC Automator (`v2.5.1`)
 
 Ekstensi Google Chrome / Microsoft Edge (**Manifest V3**) berbasis **100% Vanilla HTML5, CSS3, dan ES6+ JavaScript** untuk mengotomatiskan pengisian form web **E-Logsheet DILOC** dari file macro **`.pmr`** (PyMacroRecord) maupun **`.json`** (PMR Editor & format native **DILOC Automator**), lengkap dengan sinkronisasi master parameter terpusat **Cloud Firestore** (Read-Only REST API), mode **ONLINE DB** sementara dengan *live sync* otomatis dari koleksi `diloc_admin_mode`, pemetaan dropdown panah 1-to-1, Export/Import preset JSON, modal progres 3 fase, Web Worker anti-throttle tab background, dan **Smooth Dark Mode**.
 

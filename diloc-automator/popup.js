@@ -144,6 +144,24 @@ function applyTheme(theme, persist = false) {
   }
 }
 
+// Alasan tab aktif tidak punya operator yang didukung
+function getUnsupportedTabMessage() {
+  const url = activeTabContext && activeTabContext.url ? activeTabContext.url : '';
+  if (!/^https:\/\/apm\.petrokimia-gresik\.com\//i.test(url)) {
+    return 'Buka dulu web DILOC di menu logsheet Op. Lap 1, 2, atau 3.';
+  }
+  return /\/elogsheet\/[^/?#]+/i.test(url)
+    ? 'Posisi logsheet ini belum didukung. DILOC Automator hanya untuk Op. Lap 1, 2, dan 3.'
+    : 'Buka dulu menu logsheet Op. Lap 1, 2, atau 3.';
+}
+
+function getOperatorMismatchMessage(webOp, fileOp) {
+  if (!webOp) return getUnsupportedTabMessage();
+  return fileOp
+    ? `Tab aktif (${PRESET_SHORT_LABELS[webOp]}) tidak cocok dengan ${PRESET_SHORT_LABELS[fileOp]}.`
+    : 'Data file tidak sesuai standar operator.';
+}
+
 function getEffectiveWebOperator() {
   const tabUrl = activeTabContext && activeTabContext.url ? activeTabContext.url : '';
   const urlOperator = detectOperatorFromUrl(tabUrl);
@@ -259,7 +277,7 @@ function renderStatusCard(totalCells, fileOp, webOp) {
   if (!isMatch) {
     opTooltipText = webOp
       ? `Tab aktif ${PRESET_SHORT_LABELS[webOp]}, file untuk ${PRESET_SHORT_LABELS[fileOp]}`
-      : `Buka tab logsheet ${PRESET_SHORT_LABELS[fileOp]} untuk mengaktifkan Play`;
+      : getUnsupportedTabMessage();
   } else if (hasIncompleteWarn) {
     opTooltipText = comp.isColumnMismatch && expectedCount > 0
       ? `Data belum lengkap: ${totalCells} dari ${expectedCount} kolom (tetap bisa dijalankan)`
@@ -288,7 +306,7 @@ function updatePlayButtonTooltip(hasFile, fileOp, webOp) {
     return;
   }
   if (!activeTabContext || !webOp) {
-    setElementTooltip(playBtnWrap, 'Buka halaman logsheet DILOC terlebih dahulu');
+    setElementTooltip(playBtnWrap, getUnsupportedTabMessage());
     return;
   }
   if (fileOp && webOp !== fileOp) {
@@ -567,7 +585,7 @@ async function loadOnlineDataForActiveTab() {
     await refreshActiveTabContext(true);
     const webOp = getEffectiveWebOperator();
     if (!webOp) {
-      showPopupInlineAlert('Buka dulu halaman logsheet DILOC, lalu klik lagi.', 'warn');
+      showPopupInlineAlert(getUnsupportedTabMessage(), 'warn');
       return;
     }
 
@@ -1082,12 +1100,7 @@ if (toggleBtn) {
       const preCheckOp = getResolvedFileOperator(preCheckCells);
       if (!preCheckOp || !webOp || webOp !== preCheckOp) {
         updateUIState();
-        showPopupInlineAlert(
-          preCheckOp
-            ? `Tab aktif (${webOp ? PRESET_SHORT_LABELS[webOp] : 'Non-DILOC'}) tidak cocok dengan ${PRESET_SHORT_LABELS[preCheckOp]}.`
-            : 'Data file tidak sesuai standar operator.',
-          'warn'
-        );
+        showPopupInlineAlert(getOperatorMismatchMessage(webOp, preCheckOp), 'warn');
         return;
       }
 
@@ -1120,12 +1133,7 @@ if (toggleBtn) {
 
       if (!fileOp || !webOp || webOp !== fileOp) {
         updateUIState();
-        showPopupInlineAlert(
-          fileOp
-            ? `Tab aktif (${webOp ? PRESET_SHORT_LABELS[webOp] : 'Non-DILOC'}) tidak cocok dengan ${PRESET_SHORT_LABELS[fileOp]}.`
-            : 'Data file tidak sesuai standar operator.',
-          'warn'
-        );
+        showPopupInlineAlert(getOperatorMismatchMessage(webOp, fileOp), 'warn');
         return;
       }
 

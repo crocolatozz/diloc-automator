@@ -2,7 +2,11 @@
 
 Semua perubahan penting pada proyek **DILOC Automator** (sebelumnya *PMR Web Runner*) dicatat dalam file ini.
 
-## [Unreleased]
+## [2.5.1] - 2026-12-26
+
+### Fixed
+- **Peringatan Posisi Lain (`popup.js`):** Posisi selain Op. Lap 1-3 disebut belum didukung, tidak lagi dianggap di luar DILOC.
+- **Salah Kenal Operator (`content.js`):** Judul halaman hanya dipakai jika alamat tidak memuat ID logsheet. Sebelumnya logsheet lain yang judulnya mengandung "Op. Lap 1" dikira Op. Lap 1.
 
 ### Removed
 - **Sandbox Preview:** Workbench (`index.html`, `workbench*`, `server.js`), `express`, dan cabang kode khusus simulator di `content.js` dihapus. Preview memakai Load unpacked di Chrome, dan tes memakai susunan kolom non-sandbox.

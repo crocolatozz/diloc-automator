@@ -62,7 +62,7 @@ function getExtensionVersion() {
       }
     }
   } catch (e) {}
-  return '2.5.0';
+  return '2.5.1';
 }
 
 function syncOptionsVersionBadge() {

@@ -44,7 +44,7 @@ function rowHtml(time, o = {}) {
   return `<tr class="data-row ${o.outside ? 'row-outside-shift' : ''}">${LEADING_CELLS}<td class="col-waktu ${o.outside ? '' : 'active-shift-time'}">${time}</td>${cells}</tr>`;
 }
 
-const pageHtml = rows => `<!DOCTYPE html><h5>E-LOGSHEET FIELD - Op. Lap 1</h5><table><tbody>${rows.join('')}</tbody></table>
+const pageHtml = (rows, title = 'Op. Lap 1') => `<!DOCTYPE html><h5>E-LOGSHEET FIELD - ${title}</h5><table><tbody>${rows.join('')}</tbody></table>
 <script>document.addEventListener('change', e => { if (e.target.dataset.reject !== undefined) setTimeout(() => { e.target.value = '1'; }, 300); });</script>`;
 
 const SHIFT_ROWS = [
@@ -57,7 +57,7 @@ const SHIFT_ROWS = [
 ];
 
 // online: dokumen Firestore tiruan. onlineAtPlay: dokumen saat Play ditekan (null = koneksi putus).
-async function run({ rows = SHIFT_ROWS, values = VALUES, click, onPadding, override, rowCount = 1, online, onlineAtPlay = online, inspect }) {
+async function run({ rows = SHIFT_ROWS, values = VALUES, click, onPadding, override, rowCount = 1, online, onlineAtPlay = online, pageUrl = PAGE_URL, title = 'Op. Lap 1', inspect }) {
   let currentDoc = online;
   const ctx = await chromium.launchPersistentContext('', {
     channel: 'chromium',
@@ -67,7 +67,7 @@ async function run({ rows = SHIFT_ROWS, values = VALUES, click, onPadding, overr
   try {
     await ctx.route(/^https?:/, r => {
       const url = r.request().url();
-      if (url === PAGE_URL) return r.fulfill({ contentType: 'text/html', body: pageHtml(rows) });
+      if (url === pageUrl) return r.fulfill({ contentType: 'text/html', body: pageHtml(rows, title) });
       if (currentDoc && url.includes('/diloc_admin_mode/oplap_1')) return r.fulfill({ json: currentDoc });
       return r.abort();
     });
@@ -77,7 +77,7 @@ async function run({ rows = SHIFT_ROWS, values = VALUES, click, onPadding, overr
     const id = await admin.evaluate(() => new Promise(res => chrome.developerPrivate.getExtensionsInfo({}, l => res(l[0].id))));
 
     const page = await ctx.newPage();
-    await page.goto(PAGE_URL);
+    await page.goto(pageUrl);
 
     // Popup dibuka sebagai tab, jadi "tab aktif" diarahkan ke halaman logsheet
     const popup = await ctx.newPage();
@@ -85,7 +85,7 @@ async function run({ rows = SHIFT_ROWS, values = VALUES, click, onPadding, overr
       const query = chrome.tabs.query.bind(chrome.tabs);
       chrome.tabs.query = () => query({ url });
       window.close = () => {};
-    }, PAGE_URL);
+    }, pageUrl);
     await popup.goto(`chrome-extension://${id}/import.html`);
     await popup.evaluate(async ({ values, rowCount, isOnline }) => {
       const sequence = values.flatMap(v => [
@@ -323,6 +323,40 @@ describe('ambil dari DILOC Editor', { concurrency: 3 }, () => {
       assert.equal(st.onlineDbAdminMode, false);
     }
   }));
+});
+
+describe('halaman di luar Op. Lap 1-3', { concurrency: 3 }, () => {
+  const alertOn = (pageUrl, title) => run({
+    pageUrl,
+    title,
+    inspect: async ({ popup, page }) => {
+      const playTooltip = await popup.evaluate(() => document.getElementById('playBtnWrap').dataset.tooltip || '');
+      await popup.locator('#loadOnlineBtn').click();
+      await popup.locator('#popupAlert:visible').waitFor({ timeout: 8000 });
+      return {
+        text: await popup.locator('#popupAlert').innerText(),
+        playTooltip,
+        canPlay: await popup.locator('#toggleBtn').isEnabled(),
+        filled: await page.locator('.data-cell input').evaluateAll(els => els.map(el => el.value).join(''))
+      };
+    }
+  });
+  test('posisi lain disebut belum didukung', async () => {
+    const r = await alertOn('https://apm.petrokimia-gresik.com/elogsheet/170', 'Operator Panel');
+    assert.match(r.text, /Posisi logsheet ini belum didukung[\s\S]*Op\. Lap 1, 2, dan 3/);
+    assert.match(r.playTooltip, /belum didukung/);
+    assert.equal(r.canPlay, false);
+  });
+  test('judul mirip Op. Lap 1 di alamat lain tidak dikira Op. Lap 1', async () => {
+    const r = await alertOn('https://apm.petrokimia-gresik.com/elogsheet/1600', 'Op. Lap 1');
+    assert.match(r.text, /belum didukung/);
+    assert.equal(r.canPlay, false);
+    assert.equal(r.filled, '');
+  });
+  test('menu DILOC selain logsheet diarahkan ke menu logsheet', async () => {
+    const r = await alertOn('https://apm.petrokimia-gresik.com/dashboard', 'Dashboard');
+    assert.match(r.text, /Buka dulu menu logsheet Op\. Lap 1, 2, atau 3/);
+  });
 });
 
 test('script hanya jalan di web DILOC', () => run({
