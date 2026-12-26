@@ -1407,7 +1407,7 @@ function openPhase3WarningModal(title, message, iconName = 'warn') {
   });
 }
 
-function renderPhase1Confirm(session, plan, sourceDisplayLabel, onlineData = null) {
+function renderPhase1Confirm(session, plan, sourceDisplayLabel, onlineFetchFailed = false) {
   return new Promise((resolve) => {
     const isOverwrite = plan.filledCount >= 1;
     const isCursorMode = plan.mode === 'cursor';
@@ -1431,28 +1431,10 @@ function renderPhase1Confirm(session, plan, sourceDisplayLabel, onlineData = nul
         </div>`
       : '';
 
-    const onlineTimeRowHtml = onlineData
-      ? `<div class="pmr-modal-row">
-              <span class="pmr-modal-label">Waktu Data</span>
-              <span class="pmr-modal-value">${escapeTextForHtml(onlineData.ageText)}</span>
-            </div>`
-      : '';
-    const onlineWarnings = [];
-    if (onlineData && onlineData.fetchFailed) {
-      onlineWarnings.push('Gagal mengambil data terbaru, memakai data yang sudah termuat.');
-    }
-    if (onlineData && onlineData.isStale) {
-      onlineWarnings.push('Data mungkin bukan untuk jam ini. Cek sinkronisasi DILOC Editor di HP.');
-    }
-    const oldColumns = (onlineData && onlineData.oldColumns) || [];
-    if (oldColumns.length > 0) {
-      const more = oldColumns.length > 15 ? `, +${oldColumns.length - 15} lainnya` : '';
-      onlineWarnings.push(`${oldColumns.length} angka belum diperbarui di Editor lebih dari 60 menit: kolom ${oldColumns.slice(0, 15).map(c => `#${c}`).join(', ')}${more}.`);
-    }
-    const onlineNoteHtml = onlineWarnings.length > 0
+    const onlineNoteHtml = onlineFetchFailed
       ? `<div id="pmr-online-note" class="pmr-modal-status is-warn">
-          ${createInlineSvgMarkup(MODAL_SVG.clock, 16)}
-          <span>${escapeTextForHtml(onlineWarnings.join(' '))}</span>
+          ${createInlineSvgMarkup(MODAL_SVG.warn, 16)}
+          <span>Gagal mengambil data terbaru, memakai data yang sudah termuat.</span>
         </div>`
       : '';
 
@@ -1494,7 +1476,6 @@ function renderPhase1Confirm(session, plan, sourceDisplayLabel, onlineData = nul
               <span class="pmr-modal-label">Sumber Data</span>
               <span class="pmr-modal-value">${escapeTextForHtml(sourceDisplayLabel)}</span>
             </div>
-            ${onlineTimeRowHtml}
           </div>
           <div class="pmr-modal-status ${isOverwrite ? 'is-overwrite' : 'is-ok'}">
             ${statusSvg}
@@ -1860,7 +1841,7 @@ async function executeStartMacro(request) {
   const session = createModalHostSession();
   const sourceDisplayLabel = resolveSourceDisplayLabel(request, rowsPayload);
 
-  const confirmed = await renderPhase1Confirm(session, plan, sourceDisplayLabel, request.onlineData || null);
+  const confirmed = await renderPhase1Confirm(session, plan, sourceDisplayLabel, Boolean(request.onlineFetchFailed));
   if (!confirmed) {
     session.destroy();
     syncRunningState(false);

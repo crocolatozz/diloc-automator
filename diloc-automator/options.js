@@ -531,7 +531,7 @@ function renderAll() {
   setPillContent(renderIcon('file', { className: 'icon-sky-light', size: 15 }), pillText);
   if (activeFilePill) {
     activeFilePill.title = loadedMacroIsOnlineTemp
-      ? `${pillText} · DILOC Editor: ${describeOnlineDataAge(loadedOnlineUpdatedAt).text}`
+      ? `${pillText} · DILOC Editor: ${formatWibTimestamp(loadedOnlineUpdatedAt, '-')}`
       : pillText;
   }
   renderMismatchBanner(cells.length);

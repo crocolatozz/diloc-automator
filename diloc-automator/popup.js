@@ -24,7 +24,6 @@ let storedMacroRunning = false;
 let loadedMacroIsOnlineTemp = false;
 let onlineDbAdminMode = false;
 let loadedOnlineUpdatedAt = "";
-let loadedOnlineFilledAt = [];
 let isStartingPlayback = false;
 let isLoadingOnlineData = false;
 let onlinePopupLiveSync = null;
@@ -33,8 +32,6 @@ const ONLINE_POPUP_SYNC_INTERVAL_MS = 4000;
 
 const fileLabel = document.getElementById('fileLabel');
 const loadOnlineBtn = document.getElementById('loadOnlineBtn');
-const statusLineTime = document.getElementById('statusLineTime');
-const statusLineOld = document.getElementById('statusLineOld');
 const statusCard = document.getElementById('statusCard');
 const statusLineFile = document.getElementById('statusLineFile');
 const statusLineOp = document.getElementById('statusLineOp');
@@ -219,37 +216,18 @@ function renderStatusCard(totalCells, fileOp, webOp) {
     statusLineFile.title = '';
     statusLineOp.innerHTML = '';
     statusLineOp.title = '';
-    if (statusLineTime) statusLineTime.hidden = true;
-    if (statusLineOld) statusLineOld.hidden = true;
     statusLineOp.classList.remove('is-match', 'is-mismatch');
     return;
   }
 
   statusCard.hidden = false;
 
-  if (statusLineTime) {
-    statusLineTime.hidden = !loadedMacroIsOnlineTemp;
-    if (loadedMacroIsOnlineTemp) {
-      const age = describeOnlineDataAge(loadedOnlineUpdatedAt);
-      statusLineTime.classList.toggle('is-stale', age.isStale);
-      statusLineTime.innerHTML = `${renderIcon(age.isStale ? 'warn' : 'clock', { size: 12 })}<span class="status-line-text"></span>`;
-      statusLineTime.querySelector('.status-line-text').textContent = age.text;
-      statusLineTime.title = age.isStale
-        ? 'Data mungkin bukan untuk jam ini. Cek sinkronisasi DILOC Editor di HP.'
-        : 'Waktu terakhir data dikirim DILOC Editor';
-    }
-  }
-  if (statusLineOld) {
-    const oldCount = loadedMacroIsOnlineTemp ? getOldOnlineColumns(loadedOnlineFilledAt).length : 0;
-    statusLineOld.hidden = oldCount === 0;
-    statusLineOld.textContent = `${oldCount} angka belum diperbarui > ${ONLINE_DATA_STALE_MINUTES} menit`;
-  }
   const baseFileName = loadedFileName || 'macro.pmr';
 
   statusLineFile.innerHTML = `${renderIcon('file', { className: 'icon-sky', size: 13 })}<span class="status-line-text"></span>`;
   const fileTextEl = statusLineFile.querySelector('.status-line-text');
   fileTextEl.textContent = baseFileName;
-  statusLineFile.title = loadedMacroIsOnlineTemp ? `${baseFileName} (DILOC Editor)` : baseFileName;
+  statusLineFile.title = loadedMacroIsOnlineTemp ? `${baseFileName} (DILOC Editor: ${formatWibTimestamp(loadedOnlineUpdatedAt, '-')})` : baseFileName;
 
   const expectedCount = Number(operatorStandardCounts[fileOp]) || 0;
   const cells = groupSequenceIntoCells(loadedSequence);
@@ -687,7 +665,6 @@ async function sanitizeAndClearInvalidStoredMacro(data, stdCounts) {
   loadedFileName = saved.fileName || "macro.pmr";
   loadedMacroIsOnlineTemp = isOnlineTemp;
   loadedOnlineUpdatedAt = (isOnlineTemp && typeof saved.onlineUpdatedAt === 'string') ? saved.onlineUpdatedAt : "";
-  loadedOnlineFilledAt = saved.onlineFilledAt || [];
   if (isOnlineTemp) {
     activePreset = (saved.onlineDbOperator && PRESET_SHORT_LABELS[saved.onlineDbOperator])
       ? saved.onlineDbOperator
@@ -838,7 +815,6 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
           loadedFileName = val.fileName || "macro.pmr";
           loadedMacroIsOnlineTemp = isOnlineTemp;
           loadedOnlineUpdatedAt = (isOnlineTemp && typeof val.onlineUpdatedAt === 'string') ? val.onlineUpdatedAt : "";
-          loadedOnlineFilledAt = val.onlineFilledAt || [];
           if (!changes.activePreset) {
             activePreset = resolved;
           }
@@ -1126,7 +1102,6 @@ if (toggleBtn) {
           loadedSequence = prePlayRes.savedMacro.sequence;
           loadedFileName = prePlayRes.savedMacro.fileName || loadedFileName;
           loadedOnlineUpdatedAt = prePlayRes.savedMacro.onlineUpdatedAt || loadedOnlineUpdatedAt;
-          loadedOnlineFilledAt = prePlayRes.savedMacro.onlineFilledAt || [];
           if (Array.isArray(prePlayRes.headerMeta) && prePlayRes.headerMeta.length > 0) {
             headerMeta = prePlayRes.headerMeta;
           }
@@ -1157,7 +1132,6 @@ if (toggleBtn) {
       const activeRowCount = getEffectiveRowCount();
       const rowValues = cells.map(cell => cell.rawValue);
       const rowsPayload = Array.from({ length: activeRowCount }, () => rowValues);
-      const onlineAge = loadedMacroIsOnlineTemp ? describeOnlineDataAge(loadedOnlineUpdatedAt) : null;
       await chrome.storage.local.set({ rowCount, typingSpeedMs: FIXED_TYPING_SPEED_MS });
 
       const sourceLabel = `${loadedFileName || PRESET_SHORT_LABELS[fileOp]} (${cells.length} data)`;
@@ -1172,9 +1146,7 @@ if (toggleBtn) {
         sourceLabel,
         expectedCellCount: cells.length,
         isOnlineDbTemp: Boolean(loadedMacroIsOnlineTemp),
-        onlineData: onlineAge
-          ? { ageText: onlineAge.text, isStale: onlineAge.isStale, fetchFailed: onlineFetchFailed, oldColumns: getOldOnlineColumns(loadedOnlineFilledAt) }
-          : null
+        onlineFetchFailed
       }, tab.url);
 
       if (!dispatchRes) {

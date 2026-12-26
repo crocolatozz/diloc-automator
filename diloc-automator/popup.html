@@ -797,20 +797,6 @@
       cursor: default;
     }
 
-    .status-line-time {
-      font-size: 10.5px;
-      color: var(--text-secondary);
-    }
-
-    .status-line-time.is-stale {
-      color: #d97706;
-      font-weight: 700;
-    }
-
-    .status-line-time[hidden] {
-      display: none;
-    }
-
     .outside-shift-row {
       flex-wrap: wrap;
       cursor: pointer;
@@ -991,8 +977,6 @@
       </div>
       <div id="statusLineFile" class="status-line status-line-file"></div>
       <div id="statusLineOp" class="status-line status-line-op"></div>
-      <div id="statusLineTime" class="status-line status-line-time" hidden></div>
-      <div id="statusLineOld" class="status-line status-line-time is-stale" hidden></div>
     </div>
 
     <div class="stepper-row">

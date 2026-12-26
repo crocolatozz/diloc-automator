@@ -244,44 +244,6 @@ function parseTimestamp(input) {
   return Number.isNaN(dateObj.getTime()) ? null : dateObj;
 }
 
-const ONLINE_DATA_STALE_MINUTES = 60;
-
-// Umur data ONLINE DB untuk ditampilkan. isStale juga true jika waktunya tidak diketahui.
-function describeOnlineDataAge(updatedAt, now = Date.now()) {
-  const dateObj = parseTimestamp(updatedAt);
-  if (!dateObj) return { text: 'Waktu data tidak diketahui', isStale: true };
-
-  const minutes = Math.floor((now - dateObj.getTime()) / 60000);
-  const stamp = formatWibTimestamp(dateObj);
-  if (minutes < -5) return { text: `${stamp} (jam HP/PC tidak cocok)`, isStale: true };
-
-  let age = 'baru saja';
-  if (minutes >= 1440) age = `${Math.floor(minutes / 1440)} hari lalu`;
-  else if (minutes >= 60) age = `${Math.floor(minutes / 60)} jam lalu`;
-  else if (minutes >= 1) age = `${minutes} menit lalu`;
-  return { text: `${stamp} (${age})`, isStale: minutes > ONLINE_DATA_STALE_MINUTES };
-}
-
-// Waktu isi per sel dari DILOC Editor v1.15.0+. null = tidak perlu dicek (kosong atau
-// teks/dropdown), '' = waktunya tidak diketahui. Editor lama tidak mengirim filledAt: [].
-function extractOnlineFilledAt(payload) {
-  const cells = payload && Array.isArray(payload.cells) ? payload.cells : [];
-  if (!cells.some(c => c && c.filledAt !== undefined)) return [];
-  return cells.map(c => (
-    !c || c.type === 'text' || String(c.value ?? '').trim() === '' ? null : String(c.filledAt || '')
-  ));
-}
-
-// Nomor kolom (mulai 1) yang angkanya belum diperbarui di Editor
-function getOldOnlineColumns(filledAtList, now = Date.now()) {
-  return (Array.isArray(filledAtList) ? filledAtList : []).reduce((columns, filledAt, idx) => {
-    if (filledAt === null) return columns;
-    const ms = Date.parse(filledAt);
-    if (Number.isNaN(ms) || now - ms > ONLINE_DATA_STALE_MINUTES * 60000) columns.push(idx + 1);
-    return columns;
-  }, []);
-}
-
 function formatWibTimestamp(isoOrDate, fallback = '') {
   const dateObj = parseTimestamp(isoOrDate);
   if (!dateObj) return fallback;

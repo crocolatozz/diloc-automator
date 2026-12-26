@@ -5,7 +5,7 @@ Ekstensi Chrome MV3 yang mengisi E-Logsheet DILOC (pabrik urea) dari pembacaan o
 ## Alur data
 DILOC Editor (HP, repo `diloc-editor`) → Firestore `diloc_admin_mode/oplap_1..3` → tombol "Ambil dari DILOC Editor" di popup → `content.js` mengisi tabel. File `.pmr`/`.json` adalah cadangan.
 
-- `firestore-sync.js`: baca Firestore, umur data, angka lama
+- `firestore-sync.js`: baca Firestore dan master parameter
 - `parser.js`: `.pmr`/`.json` menjadi sequence sel dan simpan ke storage
 - `popup.js`: pilih sumber, validasi operator, kirim `START_MACRO`
 - `content.js`: modal 3 fase (di shadow root), pemetaan kolom, pengisian
@@ -14,7 +14,8 @@ DILOC Editor (HP, repo `diloc-editor`) → Firestore `diloc_admin_mode/oplap_1..
 - Nilai yang diisi harus sama dengan sumbernya. Jangan menambah fitur yang mengarang, mengacak, atau menebak nilai.
 - Sel yang gagal, kosong, atau tidak cocok dilaporkan ke pengguna, tidak dihitung terisi.
 - Sel terkunci dan "Jam belum tiba" tidak pernah diisi. Data Editor hanya untuk 1 baris.
-- Format dokumen Editor (`exportedAt`, `cells[].value/type/filledAt`) dipakai bersama. Perubahan harus dicek di kedua repo, termasuk batas 60 menit angka lama.
+- Format dokumen Editor (`exportedAt`, `cells[].value/type`) dipakai bersama. Perubahan harus dicek di kedua repo.
+- Tidak ada peringatan umur data atau angka lama: nilai antar jam wajar sama, jadi pemilik proyek memutuskan fitur itu dihapus.
 
 ## Konvensi
 - Vanilla JS tanpa build, tanpa CDN. CSP ketat: tidak ada `<script>` inline atau atribut `on*`.

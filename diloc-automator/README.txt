@@ -13,8 +13,7 @@ Cara Install / Update (Load Unpacked):
 Pembaruan v2.5.0:
 - Fitur Randomize dihapus. Nilai yang diisi selalu sama dengan data sumber.
 - Tombol "Ambil dari DILOC Editor" di Popup memuat pembacaan sesuai tab operator yang aktif (1 baris per pengambilan).
-- Waktu data ditampilkan di Popup dan modal konfirmasi, dengan peringatan jika lebih dari 60 menit.
-- Angka yang belum diperbarui di DILOC Editor lebih dari 60 menit disebut kolomnya sebelum Play (butuh Editor v1.15.0+).
+- Data terbaru diambil lagi saat Play, dengan peringatan di modal konfirmasi jika gagal.
 - Sel yang datanya kosong dilewati, tidak lagi menghapus isi DILOC.
 
 Pembaruan v2.4.1 (Bug Fix):

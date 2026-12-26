@@ -11,7 +11,7 @@ const STATUS_OPTIONS = ['AUTO', 'MANUAL', 'OFF'];
 const minutesAgo = n => new Date(Date.now() - n * 60000).toISOString();
 
 // Format dokumen diloc_admin_mode yang dikirim DILOC Editor
-function editorDoc(values, fields = {}, filledAt = null) {
+function editorDoc(values, fields = {}) {
   const str = stringValue => ({ stringValue });
   return {
     fields: {
@@ -21,7 +21,7 @@ function editorDoc(values, fields = {}, filledAt = null) {
       cells: {
         arrayValue: {
           values: values.map((v, i) => ({
-            mapValue: { fields: { index: { integerValue: String(i) }, tag: str(`T${i}`), type: str('number'), value: str(v), ...(filledAt ? { filledAt: str(filledAt[i]) } : { checked: { booleanValue: true } }) } }
+            mapValue: { fields: { index: { integerValue: String(i) }, tag: str(`T${i}`), type: str('number'), value: str(v), checked: { booleanValue: true } } }
           }))
         }
       }
@@ -114,7 +114,7 @@ async function run({ rows = SHIFT_ROWS, values = VALUES, click, onPadding, overr
     await popup.goto(`chrome-extension://${id}/popup.html`);
     if (online) {
       await popup.locator('#loadOnlineBtn').click();
-      await popup.locator('#statusLineTime:visible, #popupAlert:visible').first().waitFor({ timeout: 8000 });
+      await popup.locator('#statusCard:visible, #popupAlert:visible').first().waitFor({ timeout: 8000 });
     }
     const popupText = await popup.locator('.popup-shell').innerText();
     if (process.env.SHOT) await popup.locator('.popup-shell').screenshot({ path: `${process.env.SHOT}-popup.png` });
@@ -239,26 +239,14 @@ describe('ambil dari DILOC Editor', { concurrency: 3 }, () => {
 
   test('data segar terisi 1 baris saja lalu sesi ditutup', async () => {
     const r = await run({ rows: openRow, rowCount: 3, online: editorDoc(VALUES, { exportedAt: minutesAgo(10), updatedAt: '05/12/26 13:05' }) });
-    assert.match(r.popupText, /WIB \(1[01] menit lalu\)/);
-    assert.match(r.first, /Waktu Data\s+.*1[01] menit lalu/);
-    assert.doesNotMatch(r.first, /Data mungkin bukan/);
     assert.deepEqual([r.cells['13'], r.cells['14']], [FULL, '']);
     assert.match(r.last, /4 sel \(1 dari 1 baris\)/);
     assert.equal(r.storage.savedMacro, undefined);
   });
-  test('data lama diperingatkan di popup dan modal', async () => {
-    const r = await run({ rows: openRow, online: editorDoc(VALUES, { exportedAt: minutesAgo(200) }) });
-    assert.match(r.popupText, /3 jam lalu/);
-    assert.match(r.first, /Data mungkin bukan untuk jam ini/);
-  });
-  test('baru disinkronkan tetapi sebagian angka lama: kolomnya disebut', async () => {
-    const r = await run({
-      rows: openRow,
-      online: editorDoc(['50.5', '51.5', '52.5', ''], { exportedAt: minutesAgo(1) }, [minutesAgo(5), minutesAgo(90), '', ''])
-    });
-    assert.match(r.popupText, /2 angka belum diperbarui/);
-    assert.match(r.first, /2 angka belum diperbarui di Editor lebih dari 60 menit: kolom #2, #3\./);
-    assert.doesNotMatch(r.first, /Data mungkin bukan/);
+  test('data lama tidak diperingatkan', async () => {
+    const r = await run({ rows: openRow, online: editorDoc(VALUES, { exportedAt: minutesAgo(3000) }) });
+    assert.doesNotMatch(r.popupText + r.first, /lalu|lama|menit|Waktu Data|Gagal/);
+    assert.equal(r.cells['13'], FULL);
   });
   test('Play memakai versi terbaru dari Editor', async () => {
     const newer = ['60.1', '60.2', '60.3', '60.4'];
@@ -268,7 +256,7 @@ describe('ambil dari DILOC Editor', { concurrency: 3 }, () => {
       onlineAtPlay: editorDoc(newer, { exportedAt: minutesAgo(1) })
     });
     assert.equal(r.cells['13'], newer.join());
-    assert.doesNotMatch(r.first, /Data mungkin bukan/);
+    assert.doesNotMatch(r.first, /Gagal mengambil/);
   });
   test('gagal mengambil versi terbaru saat Play diperingatkan', async () => {
     const r = await run({ rows: openRow, online: editorDoc(VALUES, { exportedAt: minutesAgo(5) }), onlineAtPlay: null });
@@ -328,20 +316,14 @@ test('randomize hilang dari UI dan storage, halaman Options tampil', () => run({
   }
 }));
 
-test('waktu DILOC Editor dibaca DD/MM dan umur data dihitung benar', () => {
+test('waktu DILOC Editor dibaca DD/MM dan formatnya benar', () => {
   const fs = require('node:fs');
   const src = fs.readFileSync(path.join(EXT, 'firestore-sync.js'), 'utf8');
-  const { fmt, age } = new Function(`${src}; return { fmt: formatWibTimestamp, age: describeOnlineDataAge };`)();
+  const fmt = new Function(`${src}; return formatWibTimestamp;`)();
   assert.equal(fmt('05/12/26 13:05'), '05/12/2026 13:05 WIB');
   assert.equal(fmt('26/12/2026 13:05'), '26/12/2026 13:05 WIB');
   assert.equal(fmt('2026-12-05T06:05:00.000Z'), '05/12/2026 13:05 WIB');
   assert.equal(fmt('bukan tanggal', '-'), '-');
-  const now = Date.parse('2026-12-05T06:05:00Z');
-  assert.deepEqual(age('05/12/26 13:05', now), { text: '05/12/2026 13:05 WIB (baru saja)', isStale: false });
-  assert.equal(age('05/12/26 12:05', now).isStale, false);
-  assert.equal(age('05/12/26 12:04', now).isStale, true);
-  assert.equal(age('05/12/26 14:00', now).isStale, true);
-  assert.equal(age('', now).isStale, true);
 });
 
 test('export: urutan dropdown di luar daftar tidak ditebak', () => {
