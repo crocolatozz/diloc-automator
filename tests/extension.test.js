@@ -4,7 +4,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const EXT = path.join(__dirname, '..', 'diloc-automator');
-const PAGE_URL = 'http://diloc.test/elogsheet/160';
+const PAGE_URL = 'https://apm.petrokimia-gresik.com/elogsheet/160';
 const VALUES = ['50.5', '51.5', '52.5', '53.5'];
 const FULL = VALUES.join();
 const STATUS_OPTIONS = ['AUTO', 'MANUAL', 'OFF'];
@@ -58,7 +58,7 @@ async function run({ rows = SHIFT_ROWS, values = VALUES, click, onPadding, overr
   const ctx = await chromium.launchPersistentContext('', {
     channel: 'chromium',
     headless: true,
-    args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`]
+    args: [`--no-proxy-server`, `--host-resolver-rules=MAP * ~NOTFOUND`, `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`]
   });
   try {
     await ctx.route(/^https?:/, r => {
@@ -118,7 +118,7 @@ async function run({ rows = SHIFT_ROWS, values = VALUES, click, onPadding, overr
     }
     const popupText = await popup.locator('.popup-shell').innerText();
     if (process.env.SHOT) await popup.locator('.popup-shell').screenshot({ path: `${process.env.SHOT}-popup.png` });
-    if (inspect) return await inspect({ ctx, id, popup, popupText });
+    if (inspect) return await inspect({ ctx, page, id, popup, popupText });
     currentDoc = onlineAtPlay;
     if (override) await popup.locator('#outsideShiftToggle').check();
     await popup.locator('#toggleBtn').click({ timeout: 8000 });
@@ -295,6 +295,22 @@ describe('ambil dari DILOC Editor', { concurrency: 3 }, () => {
     }
   }));
 });
+
+test('script hanya jalan di web DILOC', () => run({
+  inspect: async ({ ctx, page, popup }) => {
+    const tabId = await popup.evaluate(async () => (await chrome.tabs.query({}))[0].id);
+    const status = async url => {
+      await ctx.route(url, r => r.fulfill({ contentType: 'text/html', body: pageHtml(SHIFT_ROWS) }));
+      await page.goto(url);
+      return popup.evaluate(
+        id => chrome.tabs.sendMessage(id, { action: 'GET_STATUS' }).then(r => r.webOperator, () => null),
+        tabId
+      );
+    };
+    assert.equal(await status('https://apm.petrokimia-gresik.com/elogsheet/161'), 'operator2');
+    assert.equal(await status('https://situs-lain.test/elogsheet/160'), null);
+  }
+}));
 
 test('randomize hilang dari UI dan storage, halaman Options tampil', () => run({
   values: ['50.5', '', '52.5', '0'],

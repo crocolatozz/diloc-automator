@@ -22,8 +22,6 @@
     "open_in_tab": true
   },
   "permissions": [
-    "activeTab",
-    "scripting",
     "storage",
     "tabs"
   ],
@@ -33,7 +31,7 @@
   "content_scripts": [
     {
       "matches": [
-        "<all_urls>"
+        "https://apm.petrokimia-gresik.com/*"
       ],
       "all_frames": true,
       "js": [

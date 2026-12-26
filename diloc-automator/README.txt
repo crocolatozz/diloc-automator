@@ -14,6 +14,7 @@ Pembaruan v2.5.0:
 - Fitur Randomize dihapus. Nilai yang diisi selalu sama dengan data sumber.
 - Tombol "Ambil dari DILOC Editor" di Popup memuat pembacaan sesuai tab operator yang aktif (1 baris per pengambilan).
 - Data terbaru diambil lagi saat Play, dengan peringatan di modal konfirmasi jika gagal.
+- Ekstensi hanya jalan di https://apm.petrokimia-gresik.com, tidak lagi di semua website.
 - Sel yang datanya kosong dilewati, tidak lagi menghapus isi DILOC.
 
 Pembaruan v2.4.1 (Bug Fix):

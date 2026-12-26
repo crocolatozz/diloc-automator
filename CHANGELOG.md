@@ -13,6 +13,7 @@ Semua perubahan penting pada proyek **DILOC Automator** (sebelumnya *PMR Web Run
 - **Filter "Kosong" di Options (`options.html`, `options.js`).**
 
 ### Changed
+- **Akses Dibatasi (`manifest.json`):** Script hanya jalan di `https://apm.petrokimia-gresik.com`, bukan semua website. Izin `activeTab` dan `scripting` yang tidak terpakai dihapus.
 - **Dokumentasi:** `CLAUDE.md` menggantikan `AI_RULES.md`. Sisa template AI Studio (`metadata.json`, `.env.example`) dihapus.
 
 ### Fixed

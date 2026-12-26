@@ -18,6 +18,7 @@ DILOC Editor (HP, repo `diloc-editor`) → Firestore `diloc_admin_mode/oplap_1..
 - Tidak ada peringatan umur data atau angka lama: nilai antar jam wajar sama, jadi pemilik proyek memutuskan fitur itu dihapus.
 
 ## Konvensi
+- Content script hanya untuk `https://apm.petrokimia-gresik.com/*` (`/elogsheet/160..162` = Op. Lap 1..3). Jangan kembali ke `<all_urls>`.
 - Vanilla JS tanpa build, tanpa CDN. CSP ketat: tidak ada `<script>` inline atau atribut `on*`.
 - UI berbahasa Indonesia, dukung mode terang dan gelap lewat CSS variables.
 - Ikon lewat `renderIcon()` / `data-icon` di `icons.js`. Jangan mengubah ikon PNG.
