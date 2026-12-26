@@ -1,5 +1,5 @@
 ====================================================
-DILOC AUTOMATOR v2.4.1 — BROWSER EXTENSION
+DILOC AUTOMATOR v2.5.0 — BROWSER EXTENSION
 ====================================================
 
 Cara Install / Update (Load Unpacked):
@@ -9,6 +9,12 @@ Cara Install / Update (Load Unpacked):
    - Edge  : edge://extensions
 3. Aktifkan toggle "Developer mode" (Mode pengembang) di pojok kanan atas.
 4. Klik tombol "Load unpacked" (Muat yang belum dibuka kemasannya) dan pilih folder hasil ekstrak (atau klik ikon Reload jika menimpa folder lama).
+
+Pembaruan v2.5.0:
+- Fitur Randomize dihapus. Nilai yang diisi selalu sama dengan data sumber.
+- Tombol "Ambil dari DILOC Editor" di Popup memuat pembacaan sesuai tab operator yang aktif (1 baris per pengambilan).
+- Waktu data ditampilkan di Popup dan modal konfirmasi, dengan peringatan jika lebih dari 60 menit.
+- Sel yang datanya kosong dilewati, tidak lagi menghapus isi DILOC.
 
 Pembaruan v2.4.1 (Bug Fix):
 - Dropdown yang pilihannya tidak ada di web tidak lagi dihitung terisi atau dipaksa ke opsi terakhir. Kolomnya disebut di modal akhir untuk diisi manual.

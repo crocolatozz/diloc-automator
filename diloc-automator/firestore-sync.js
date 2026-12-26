@@ -186,7 +186,7 @@ function extractParametersFromFirestoreDoc(docJson) {
   return [];
 }
 
-function isMetaRandomizableAllowed(meta) {
+function isNumericMeta(meta) {
   if (!meta || typeof meta !== 'object') return true;
   const rawType = String(meta.type || '').trim().toLowerCase();
   if (rawType) {
@@ -198,20 +198,14 @@ function isMetaRandomizableAllowed(meta) {
     }
   }
   const rawUnit = String(meta.unit || '').trim().toLowerCase();
-  if (/^(select|dropdown|status|teks|text|boolean|opsi|pilihan)$/.test(rawUnit)) {
-    return false;
-  }
-  return true;
+  return !/^(select|dropdown|status|teks|text|boolean|opsi|pilihan)$/.test(rawUnit);
 }
 
-function getCellRandomizeLockReason(cell, meta) {
-  if (!cell) return 'text';
-  if (cell.isDropdownArrow) return 'dropdown';
-  if (meta && /(select|dropdown|option|enum)/i.test(String(meta.type || ''))) return 'dropdown';
-  if (cell.isPureZero) return 'zero';
-  if (!cell.isNumeric) return 'text';
-  if (meta && !isMetaRandomizableAllowed(meta)) return 'text';
-  return '';
+function getCellKind(cell, meta) {
+  if (cell.isDropdownArrow || /(select|dropdown|option|enum)/i.test(String((meta && meta.type) || ''))) {
+    return 'dropdown';
+  }
+  return cell.isNumeric && isNumericMeta(meta) ? 'number' : 'text';
 }
 
 function formatLocalTimestamp(isoOrDate, fallback = '') {
@@ -228,23 +222,49 @@ function formatLocalTimestamp(isoOrDate, fallback = '') {
   return `${dd}/${mm}/${yy} ${hh}:${min}`;
 }
 
-function formatWibTimestamp(isoOrDate, fallback = '') {
-  if (isoOrDate === null || isoOrDate === undefined || isoOrDate === '') return fallback;
+// DILOC Editor mengirim "DD/MM/YY HH:mm" (WIB), yang salah dibaca new Date() sebagai MM/DD.
+function parseTimestamp(input) {
+  if (input === null || input === undefined || input === '') return null;
   let dateObj;
-  if (isoOrDate instanceof Date) {
-    dateObj = isoOrDate;
-  } else if (typeof isoOrDate === 'number' && Number.isFinite(isoOrDate)) {
-    dateObj = new Date(isoOrDate);
+  if (input instanceof Date || typeof input === 'number') {
+    dateObj = new Date(input);
   } else {
-    const rawStr = String(isoOrDate).trim();
-    if (!rawStr) return fallback;
-    dateObj = /^\d{10,13}$/.test(rawStr)
-      ? new Date(rawStr.length === 10 ? Number(rawStr) * 1000 : Number(rawStr))
-      : new Date(rawStr);
+    const rawStr = String(input).trim();
+    const local = rawStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})[ ,]+(\d{1,2})[:.](\d{2})/);
+    if (local) {
+      const [, dd, mm, yy, hh, min] = local;
+      const pad = v => v.padStart(2, '0');
+      dateObj = new Date(`${yy.length === 2 ? `20${yy}` : yy}-${pad(mm)}-${pad(dd)}T${pad(hh)}:${min}:00+07:00`);
+    } else if (/^\d{10,13}$/.test(rawStr)) {
+      dateObj = new Date(rawStr.length === 10 ? Number(rawStr) * 1000 : Number(rawStr));
+    } else {
+      dateObj = new Date(rawStr);
+    }
   }
-  if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) {
-    return fallback;
-  }
+  return Number.isNaN(dateObj.getTime()) ? null : dateObj;
+}
+
+const ONLINE_DATA_STALE_MINUTES = 60;
+
+// Umur data ONLINE DB untuk ditampilkan. isStale juga true jika waktunya tidak diketahui.
+function describeOnlineDataAge(updatedAt, now = Date.now()) {
+  const dateObj = parseTimestamp(updatedAt);
+  if (!dateObj) return { text: 'Waktu data tidak diketahui', isStale: true };
+
+  const minutes = Math.floor((now - dateObj.getTime()) / 60000);
+  const stamp = formatWibTimestamp(dateObj);
+  if (minutes < -5) return { text: `${stamp} (jam HP/PC tidak cocok)`, isStale: true };
+
+  let age = 'baru saja';
+  if (minutes >= 1440) age = `${Math.floor(minutes / 1440)} hari lalu`;
+  else if (minutes >= 60) age = `${Math.floor(minutes / 60)} jam lalu`;
+  else if (minutes >= 1) age = `${minutes} menit lalu`;
+  return { text: `${stamp} (${age})`, isStale: minutes > ONLINE_DATA_STALE_MINUTES };
+}
+
+function formatWibTimestamp(isoOrDate, fallback = '') {
+  const dateObj = parseTimestamp(isoOrDate);
+  if (!dateObj) return fallback;
 
   try {
     const fmt = new Intl.DateTimeFormat('en-GB', {
@@ -632,7 +652,7 @@ function extractAdminSavePayloadFromFirestoreDoc(docJson, opKey) {
     decodedRoot.fileName || decodedRoot.filename || decodedRoot.name || ''
   ).trim();
   const rootUpdatedAt = String(
-    decodedRoot.updatedAt || decodedRoot.exportedAt || decodedRoot.lastUpdated || docJson.updateTime || ''
+    decodedRoot.exportedAt || decodedRoot.updatedAt || decodedRoot.lastUpdated || docJson.updateTime || ''
   ).trim();
 
   // 1. Cek jika dokumen langsung menyimpan struktur cells/values/events di root fields
@@ -661,7 +681,7 @@ function extractAdminSavePayloadFromFirestoreDoc(docJson, opKey) {
         ? String(inner.fileName || inner.filename || '').trim()
         : '';
       const innerUpdatedAt = (inner && typeof inner === 'object' && !Array.isArray(inner))
-        ? String(inner.updatedAt || inner.exportedAt || '').trim()
+        ? String(inner.exportedAt || inner.updatedAt || '').trim()
         : '';
       return {
         payload: normalized,
@@ -971,7 +991,7 @@ async function syncOnlineDbOperatorUpdateToStorage(opKey = '', options = {}) {
         forcedOperatorKey: targetOp,
         onlineUpdatedAt: entry.updatedAt,
         onlineSyncFingerprint: entry.fingerprint,
-        preserveSessionSelection: true
+        keepRunningState: true
       }
     );
     return {

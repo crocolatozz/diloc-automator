@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
-  <title>DILOC Automator — Setting Randomize Sel</title>
+  <title>DILOC Automator — Tinjau Data</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cline x1='12' y1='2.8' x2='12' y2='6.1' stroke='%23dc2626' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='2.5' r='1.5' fill='%23f87171'/%3E%3Crect x='1.5' y='10.2' width='2.5' height='5.6' rx='1.1' fill='%23b91c1c'/%3E%3Crect x='20' y='10.2' width='2.5' height='5.6' rx='1.1' fill='%23b91c1c'/%3E%3Crect x='4' y='6' width='16' height='14.8' rx='3.4' fill='%23ef4444' stroke='%23991b1b' stroke-width='1.3'/%3E%3Crect x='6.6' y='9.3' width='10.8' height='5' rx='1.6' fill='%230f172a'/%3E%3Ccircle cx='9.6' cy='11.8' r='1.25' fill='%2338bdf8'/%3E%3Ccircle cx='14.4' cy='11.8' r='1.25' fill='%2338bdf8'/%3E%3Cline x1='8.8' y1='17.3' x2='15.2' y2='17.3' stroke='%23fee2e2' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E">
   <script src="theme-init.js"></script>
   <style>
@@ -213,8 +213,7 @@
     button:focus-visible,
     a:focus-visible,
     input:focus-visible,
-    label:focus-visible,
-    th.clickable-col:focus-visible {
+    label:focus-visible {
       outline: 2.5px solid var(--focus-ring);
       outline-offset: 2px;
     }
@@ -488,12 +487,6 @@
       gap: 12px;
     }
 
-    .panel-row-divider {
-      border-top: 1px solid var(--border-soft);
-      padding-top: 10px;
-      transition: border-color 0.25s ease;
-    }
-
     .mode-switcher {
       display: flex;
       flex-wrap: wrap;
@@ -511,7 +504,7 @@
       gap: 6px;
     }
 
-    .mode-btn, .preset-btn {
+    .preset-btn {
       padding: 7px 12px;
       border-radius: 6px;
       border: 1px solid var(--btn-mode-border);
@@ -524,16 +517,6 @@
       align-items: center;
       gap: 6px;
       transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
-    }
-
-    .mode-btn:hover {
-      border-color: var(--mode-active-border);
-    }
-
-    .mode-btn.active {
-      background: var(--mode-active-bg);
-      border-color: var(--mode-active-border);
-      color: var(--mode-active-text);
     }
 
     .preset-btn .preset-icon {
@@ -586,36 +569,6 @@
     .btn:disabled {
       opacity: 0.45;
       cursor: not-allowed;
-    }
-
-    .btn-green {
-      background: var(--btn-green-bg);
-      border-color: var(--btn-green-border);
-      color: var(--btn-green-text);
-    }
-
-    .btn-green:hover:not(:disabled) {
-      background: var(--btn-green-hover);
-    }
-
-    .btn-rose {
-      background: var(--btn-rose-bg);
-      border-color: var(--btn-rose-border);
-      color: var(--btn-rose-text);
-    }
-
-    .btn-rose:hover:not(:disabled) {
-      background: var(--btn-rose-hover);
-    }
-
-    .btn-amber {
-      background: var(--btn-amber-bg);
-      border-color: var(--btn-amber-border);
-      color: var(--btn-amber-text);
-    }
-
-    .btn-amber:hover:not(:disabled) {
-      background: var(--btn-amber-hover);
     }
 
     .btn-editor {
@@ -832,11 +785,6 @@
       color: var(--badge-amber-text);
     }
 
-    .badge.blue {
-      background: var(--badge-blue-bg);
-      color: var(--badge-blue-text);
-    }
-
     .stats-tools {
       display: flex;
       flex-wrap: nowrap;
@@ -1010,11 +958,6 @@
       cursor: default;
     }
 
-    tr.row-index th.clickable-col:hover {
-      background: #16a34a;
-      color: #ffffff;
-    }
-
     tr.row-equip td:not(.sticky-col) {
       background: var(--equip-bg);
       color: var(--equip-text);
@@ -1042,65 +985,6 @@
       font-weight: 700;
       font-variant-numeric: tabular-nums;
       color: var(--text-primary);
-    }
-
-    tr.row-check td:not(.sticky-col) {
-      background: var(--check-bg);
-      cursor: pointer;
-    }
-
-    tr.row-check td.locked-cell {
-      background: var(--check-locked-bg);
-      cursor: not-allowed;
-    }
-
-    /* Visual Checkbox Pintar: redupkan baris checkbox saat mode Off / Randomize All */
-    tr.row-check.dimmed-check-row td:not(.sticky-col) {
-      opacity: 0.42;
-    }
-
-    tr.row-check.dimmed-check-row td:not(.sticky-col):not(.locked-cell):hover {
-      opacity: 0.85;
-    }
-
-    tr.row-check td input[type="checkbox"] {
-      width: 16px;
-      height: 16px;
-      accent-color: #16a34a;
-      cursor: pointer;
-    }
-
-    tr.row-check td.locked-cell input[type="checkbox"] {
-      cursor: not-allowed;
-    }
-
-    tr.row-preview td:not(.sticky-col) {
-      font-family: "SFMono-Regular", Consolas, monospace;
-      font-size: 15px;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      background: var(--bg-surface);
-      color: var(--text-subtle);
-    }
-
-    td.col-selected, th.col-selected {
-      background-color: var(--selected-bg) !important;
-    }
-
-    tr.row-equip td.col-selected,
-    tr.row-unit td.col-selected {
-      color: var(--selected-meta-text) !important;
-    }
-
-    tr.row-index th.col-selected {
-      background-color: var(--selected-header-bg) !important;
-      color: #ffffff !important;
-    }
-
-    tr.row-preview td.preview-changed,
-    tr.row-preview td.preview-changed.col-selected {
-      background-color: var(--preview-changed-bg) !important;
-      color: var(--preview-changed-text) !important;
     }
 
     td.col-locked {
@@ -1366,7 +1250,7 @@
       <span data-icon="robotRed" data-icon-size="28"></span>
       <div class="topbar-title-row">
         <h1>DILOC Automator</h1>
-        <span id="optionsVersionBadge" class="topbar-ver-badge">v2.4.1</span>
+        <span id="optionsVersionBadge" class="topbar-ver-badge">v2.5.0</span>
       </div>
     </div>
     <div class="topbar-right">
@@ -1404,39 +1288,6 @@
       <div class="panel-row">
         <div class="mode-switcher">
           <span class="mode-switcher-label">
-            <span data-icon="dice" data-icon-class="icon-orange" data-icon-size="14"></span>
-            <span>Mode Randomize:</span>
-          </span>
-          <button class="mode-btn" data-mode="off">Off</button>
-          <button class="mode-btn" data-mode="all">All</button>
-          <button class="mode-btn" data-mode="selected">Selected</button>
-        </div>
-
-        <div class="toolbar-actions">
-          <button id="selectAllNumBtn" class="btn btn-green">
-            <span data-icon="checkSquare" data-icon-size="14"></span>
-            <span>Pilih Semua</span>
-          </button>
-          <button id="clearAllBtn" class="btn btn-rose">
-            <span data-icon="reset" data-icon-size="14"></span>
-            <span>Reset</span>
-          </button>
-          <button id="rerollPreviewBtn" class="btn btn-amber">
-            <span data-icon="dice" data-icon-size="14"></span>
-            <span>Simulasi Acak</span>
-          </button>
-          <div id="exportJsonWrap" class="tooltip-wrap" data-tooltip="Muat file .pmr / .json terlebih dahulu untuk Export JSON" data-tooltip-pos="top" data-tooltip-align="right">
-            <button id="exportJsonBtn" class="btn btn-export" type="button" disabled>
-              <span data-icon="download" data-icon-size="14"></span>
-              <span>Export JSON</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div class="panel-row panel-row-divider">
-        <div class="mode-switcher">
-          <span class="mode-switcher-label">
             <span data-icon="userCheck" data-icon-class="icon-sky" data-icon-size="14"></span>
             <span>Preset Logsheet:</span>
           </span>
@@ -1463,6 +1314,12 @@
             <span data-icon="refreshCw" data-icon-class="icon-sky" data-icon-size="14"></span>
             <span>Sync Master</span>
           </button>
+          <div id="exportJsonWrap" class="tooltip-wrap" data-tooltip="Muat file .pmr / .json terlebih dahulu untuk Export JSON" data-tooltip-pos="top" data-tooltip-align="right">
+            <button id="exportJsonBtn" class="btn btn-export" type="button" disabled>
+              <span data-icon="download" data-icon-size="14"></span>
+              <span>Export JSON</span>
+            </button>
+          </div>
           <a href="https://crocolatozz.github.io/diloc-editor/" target="_blank" rel="noopener noreferrer" class="btn btn-editor">
             <span data-icon="edit" data-icon-size="14"></span>
             <span>Buka DILOC Editor</span>
@@ -1483,13 +1340,9 @@
             <span data-icon="filter" data-icon-size="13"></span>
             <span>Semua</span>
           </button>
-          <button type="button" class="filter-btn" data-filter="selected">
-            <span data-icon="checkSquare" data-icon-size="13"></span>
-            <span>Terpilih</span>
-          </button>
-          <button type="button" class="filter-btn" data-filter="changed">
-            <span data-icon="dice" data-icon-size="13"></span>
-            <span>Berubah</span>
+          <button type="button" class="filter-btn" data-filter="empty">
+            <span data-icon="warn" data-icon-size="13"></span>
+            <span>Kosong</span>
           </button>
         </div>
         <div class="search-wrap">
@@ -1518,7 +1371,7 @@
       </div>
       <h3 id="clearConfirmTitle" class="confirm-modal-title">Hapus File Termuat?</h3>
       <p class="confirm-modal-desc">
-        File aktif berikut akan dilepas, namun preset centang Op. Lap yang tersimpan tetap aman:
+        File aktif berikut akan dilepas:
         <span id="clearConfirmFileName" class="confirm-modal-file"></span>
       </p>
       <div class="confirm-modal-actions">
@@ -1532,7 +1385,7 @@
   <script src="firebase-config.js"></script>
   <script src="firestore-sync.js"></script>
   <script src="parser.js"></script>
-  <script src="randomizer.js"></script>
+  <script src="preset-utils.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

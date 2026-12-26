@@ -409,18 +409,10 @@
     const activePreset = store.activePreset || 'operator1';
     const savedMacro = store.savedMacro && typeof store.savedMacro === 'object' ? store.savedMacro : null;
     const isRunning = Boolean(store.macroRunning);
-    const randomMode = store.randomMode || 'off';
-    const selectedByPreset = (store.selectedCellsByPreset && typeof store.selectedCellsByPreset === 'object')
-      ? store.selectedCellsByPreset
-      : {};
-    const selectedCount = Array.isArray(selectedByPreset[activePreset])
-      ? selectedByPreset[activePreset].length
-      : (Array.isArray(store.selectedCellIndices) ? store.selectedCellIndices.length : 0);
 
     const cards = [
       { label: 'Active Preset', value: String(activePreset) },
       { label: 'Saved Macro', value: savedMacro ? (savedMacro.fileName + ' (' + (savedMacro.totalCells || 0) + ' sel)') : 'Kosong' },
-      { label: 'Randomize / Selected', value: randomMode + ' · ' + selectedCount + ' sel' },
       { label: 'Status Eksekusi', value: isRunning ? 'RUNNING' : 'IDLE' }
     ];
 
@@ -2582,8 +2574,6 @@
         operatorStandardCounts: store.operatorStandardCounts,
         headerMeta: store.headerMeta,
         activePreset: store.activePreset || presetKey,
-        selectedCellsByPreset: store.selectedCellsByPreset || {},
-        selectedCellIndices: Array.isArray(store.selectedCellIndices) ? store.selectedCellIndices : [],
         macroRunning: false,
         onlineDbAdminMode: false
       })
@@ -2611,10 +2601,6 @@
 
   function injectDummyPreset(modeType) {
     const store = readStorageMap(EXT_FOLDER, 'local');
-    const existingByPreset = (store.selectedCellsByPreset && typeof store.selectedCellsByPreset === 'object')
-      ? Object.assign({}, store.selectedCellsByPreset)
-      : {};
-
     let presetKey = 'operator1';
     if (modeType === '51') presetKey = 'operator2';
     else if (modeType === '44') presetKey = 'operator3';
@@ -2644,9 +2630,6 @@
 
     const sequence = buildSequenceFromCellValues(values);
     const headerMeta = columns.slice();
-    const restoredSelected = Array.isArray(existingByPreset[presetKey])
-      ? existingByPreset[presetKey].filter(function (idx) { return idx >= 0 && idx < cellCount; })
-      : [];
     const existingMacrosByPreset = (store.macrosByPreset && typeof store.macrosByPreset === 'object')
       ? Object.assign({}, store.macrosByPreset)
       : {};
@@ -2676,8 +2659,6 @@
       operatorStandardCounts: existingCounts,
       headerMeta: headerMeta,
       activePreset: presetKey,
-      selectedCellsByPreset: existingByPreset,
-      selectedCellIndices: restoredSelected,
       macroRunning: false,
       onlineDbAdminMode: false
     };

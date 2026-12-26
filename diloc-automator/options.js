@@ -9,16 +9,11 @@ let operatorStandardCounts = {
 };
 let lastMasterSyncAt = "";
 let isManualSyncing = false;
-let randomMode = "off";
-let randomRange = 1;
-let selectedSet = new Set();
-let selectedCellsByPreset = {};
 let headerMeta = [];
 let activePreset = "";
 let activeTableFilter = "all";
 let currentTheme = "light";
 let lastCells = [];
-let lastPreviewResults = [];
 let isMacroRunning = false;
 let isSyncingFromStorage = false;
 let loadedMacroIsOnlineTemp = false;
@@ -44,12 +39,8 @@ const presetMismatchBanner = document.getElementById('presetMismatchBanner');
 const optionsAlertBanner = document.getElementById('optionsAlertBanner');
 const statsBadges = document.getElementById('statsBadges');
 const tableContainer = document.getElementById('tableContainer');
-const modeButtons = document.querySelectorAll('.mode-btn');
 const presetButtons = document.querySelectorAll('.preset-btn');
 const filterButtons = document.querySelectorAll('.filter-btn');
-const selectAllNumBtn = document.getElementById('selectAllNumBtn');
-const clearAllBtn = document.getElementById('clearAllBtn');
-const rerollPreviewBtn = document.getElementById('rerollPreviewBtn');
 const exportJsonWrap = document.getElementById('exportJsonWrap');
 const exportJsonBtn = document.getElementById('exportJsonBtn');
 const masterSyncStatus = document.getElementById('masterSyncStatus');
@@ -71,25 +62,13 @@ function getExtensionVersion() {
       }
     }
   } catch (e) {}
-  return '2.4.1';
+  return '2.5.0';
 }
 
 function syncOptionsVersionBadge() {
   if (optionsVersionBadge) {
     optionsVersionBadge.textContent = `v${getExtensionVersion()}`;
   }
-}
-
-function getPresetStorageKey(presetKey) {
-  return presetKey && PRESET_SHORT_LABELS[presetKey] ? presetKey : 'operator1';
-}
-
-function isCellEligibleForRandomize(cell, meta = null) {
-  if (!cell || !cell.isRandomizable) return false;
-  if (typeof isMetaRandomizableAllowed === 'function' && !isMetaRandomizableAllowed(meta)) {
-    return false;
-  }
-  return true;
 }
 
 function normalizeStandardCounts(rawCounts, cacheObj = null, macrosObj = null) {
@@ -272,32 +251,10 @@ function setPillContent(iconHtml, text) {
   activeFilePill.appendChild(span);
 }
 
-async function saveSettings() {
-  if (isSyncingFromStorage) return;
-  const key = getPresetStorageKey(activePreset);
-  const sortedIndices = Array.from(selectedSet).sort((a, b) => a - b);
-  selectedCellsByPreset[key] = sortedIndices;
-
-  if (randomMode !== 'off' && sanitizeRandomRange(randomRange, true) === 0) {
-    randomRange = 1;
-  }
-
-  await chrome.storage.local.set({
-    randomMode,
-    randomRange,
-    selectedCellsByPreset,
-    selectedCellIndices: sortedIndices
-  });
-  notifySaved();
-}
-
 function syncToolbarState() {
   syncPresetButtonLabels();
   renderMasterSyncStatus();
 
-  modeButtons.forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.mode === randomMode);
-  });
   presetButtons.forEach(btn => {
     btn.classList.toggle('active', btn.dataset.preset === activePreset);
   });
@@ -306,10 +263,6 @@ function syncToolbarState() {
   });
 
   const hasData = loadedSequence && loadedSequence.length > 0;
-  if (selectAllNumBtn) selectAllNumBtn.disabled = !hasData;
-  if (clearAllBtn) clearAllBtn.disabled = !hasData || selectedSet.size === 0;
-  if (rerollPreviewBtn) rerollPreviewBtn.disabled = !hasData || randomMode === 'off';
-
   if (exportJsonBtn) {
     exportJsonBtn.disabled = !hasData;
   }
@@ -320,10 +273,9 @@ function syncToolbarState() {
         ? activePreset
         : resolveStrictOperatorByCount(cells.length, operatorStandardCounts, loadedFileName);
       const opLapNum = resolvedOpKey === 'operator2' ? 2 : (resolvedOpKey === 'operator3' ? 3 : 1);
-      const checkedCount = cells.filter(c => isCellEligibleForRandomize(c, headerMeta[c.index] || null) && selectedSet.has(c.index)).length;
       setElementTooltip(
         exportJsonWrap,
-        `Export Op. Lap ${opLapNum} (${cells.length} sel, ${checkedCount} dicentang)`
+        `Export Op. Lap ${opLapNum} (${cells.length} sel)`
       );
     } else {
       setElementTooltip(
@@ -393,21 +345,16 @@ function renderEmptyTableCell(wrapper, reasonType) {
   let emptyCell = trIndex.querySelector('td.empty-table-cell');
   if (!emptyCell) {
     emptyCell = document.createElement('td');
-    emptyCell.rowSpan = 7;
+    emptyCell.rowSpan = 5;
     emptyCell.className = 'empty-table-cell';
     trIndex.appendChild(emptyCell);
   }
 
-  let title = 'Belum Ada Sel Terpilih';
-  let subHtml = 'Klik tab <b>Semua</b> lalu centang sel secara manual, atau gunakan tombol <b>Pilih Semua</b> untuk memilih seluruh sel angka.';
-
-  if (reasonType === 'changed') {
-    title = 'Belum Ada Sel yang Berubah';
-    subHtml = 'Aktifkan mode <b>All</b> atau <b>Selected</b> terlebih dahulu untuk melihat simulasi perubahan nilai.';
-  } else if (reasonType === 'search') {
-    title = 'Kolom Tidak Ditemukan';
-    subHtml = 'Tidak ada kolom yang cocok dengan kata kunci pencarian. Hapus kata kunci atau cek tab <b>Semua</b>.';
-  }
+  const isSearch = reasonType === 'search';
+  const title = isSearch ? 'Kolom Tidak Ditemukan' : 'Tidak Ada Sel Kosong';
+  const subHtml = isSearch
+    ? 'Tidak ada kolom yang cocok dengan kata kunci pencarian. Hapus kata kunci atau cek tab <b>Semua</b>.'
+    : 'Semua parameter pada data ini sudah terisi.';
 
   emptyCell.innerHTML = `
     <div class="empty-table-inner">
@@ -426,6 +373,10 @@ function clearEmptyTableCell(wrapper) {
   if (emptyCell) emptyCell.remove();
 }
 
+function isEmptyCell(cell) {
+  return !cell.isDropdownArrow && cell.rawValue === '';
+}
+
 function applyTableColumnFilter(searchMatchedSet = null) {
   const wrapper = tableContainer.querySelector('.table-wrapper');
   if (!wrapper) return;
@@ -434,15 +385,7 @@ function applyTableColumnFilter(searchMatchedSet = null) {
   let visibleCount = 0;
 
   lastCells.forEach((cell, idx) => {
-    const prev = lastPreviewResults[idx];
-    const meta = headerMeta[idx] || null;
-    let visible = true;
-
-    if (activeTableFilter === 'selected') {
-      visible = isCellEligibleForRandomize(cell, meta) && selectedSet.has(idx);
-    } else if (activeTableFilter === 'changed') {
-      visible = Boolean(prev && prev.changed);
-    }
+    let visible = activeTableFilter !== 'empty' || isEmptyCell(cell);
 
     if (visible && hasSearchQuery && searchMatchedSet instanceof Set && searchMatchedSet.size === 0) {
       visible = false;
@@ -473,16 +416,10 @@ async function applyBuiltInPreset(presetKey, silent = false) {
       activePreset = presetKey;
       operatorStandardCounts[presetKey] = normalized.length;
 
-      const restored = Array.isArray(selectedCellsByPreset[presetKey])
-        ? selectedCellsByPreset[presetKey]
-        : [];
-      selectedSet = new Set(restored);
-
       const updatePayload = {
         headerMeta,
         activePreset,
-        operatorStandardCounts,
-        selectedCellIndices: Array.from(selectedSet).sort((a, b) => a - b)
+        operatorStandardCounts
       };
 
       const cachedMacro = macrosByPreset && macrosByPreset[presetKey];
@@ -514,36 +451,12 @@ async function applyBuiltInPreset(presetKey, silent = false) {
   }
 }
 
-function renderStatsBadges(randomizableCount, lockedTotal, zeroCount, textCount, validSelectedCount) {
+function renderStatsBadges(totalCount, emptyCount) {
   if (!statsBadges) return;
-
-  const existingBlue = statsBadges.querySelector('.badge.blue .count');
-  const existingAmberCount = statsBadges.querySelector('.badge.amber .count');
-  const existingAmberZero = statsBadges.querySelector('.badge.amber .count-zero');
-  const existingAmberText = statsBadges.querySelector('.badge.amber .count-text');
-  const existingGreen = statsBadges.querySelector('.badge.green .count');
-
-  if (existingBlue && existingAmberCount && existingAmberZero && existingAmberText && existingGreen) {
-    existingBlue.textContent = String(randomizableCount);
-    existingAmberCount.textContent = String(lockedTotal);
-    existingAmberZero.textContent = String(zeroCount);
-    existingAmberText.textContent = String(textCount);
-    existingGreen.textContent = String(validSelectedCount);
-    return;
-  }
-
   statsBadges.innerHTML = `
-    <span class="tooltip-wrap" data-tooltip="Jumlah sel angka bukan nol yang bisa diacak" data-tooltip-pos="top" data-tooltip-align="left">
-      <span class="badge blue">${renderIcon('shuffle', { size: 13 })}<span>Bisa Diacak: <span class="count">${randomizableCount}</span></span></span>
-    </span>
-    <span class="tooltip-wrap" data-tooltip="Sel bernilai 0, teks, atau dropdown otomatis dikunci" data-tooltip-pos="top" data-tooltip-align="center">
-      <span class="badge amber">${renderIcon('lock', { size: 13 })}<span>Dikunci: <span class="count">${lockedTotal}</span> (<span class="count-zero">${zeroCount}</span> nilai nol, <span class="count-text">${textCount}</span> teks/dropdown)</span></span>
-    </span>
-    <span class="tooltip-wrap" data-tooltip="Jumlah sel yang dipilih untuk mode Selected" data-tooltip-pos="top" data-tooltip-align="center">
-      <span class="badge green">${renderIcon('checkSquare', { size: 13 })}<span>Dicentang: <span class="count">${validSelectedCount}</span></span></span>
-    </span>
+    <span class="badge green">${renderIcon('checkCircle', { size: 13 })}<span>Terisi: <span class="count">${totalCount - emptyCount}</span> dari ${totalCount}</span></span>
+    <span class="badge amber">${renderIcon('warn', { size: 13 })}<span>Kosong: <span class="count">${emptyCount}</span> (dilewati saat pengisian)</span></span>
   `;
-  initCustomTooltips(statsBadges);
 }
 
 function isOptionsOnlineLiveSyncEligible() {
@@ -591,7 +504,6 @@ function renderAll() {
 
   if (!loadedSequence || loadedSequence.length === 0) {
     lastCells = [];
-    lastPreviewResults = [];
     setPillContent(renderIcon('warn', { className: 'icon-amber-light', size: 15 }), "Belum ada file .pmr / .json dimuat");
     if (activeFilePill) {
       activeFilePill.title = '';
@@ -610,13 +522,6 @@ function renderAll() {
   }
 
   const cells = groupSequenceIntoCells(loadedSequence);
-  const randomizableCount = cells.filter(c => isCellEligibleForRandomize(c, headerMeta[c.index] || null)).length;
-  const zeroCount = cells.filter(c => c.isPureZero && !isCellEligibleForRandomize(c, headerMeta[c.index] || null)).length;
-  const lockedTotal = cells.length - randomizableCount;
-  const textCount = Math.max(0, lockedTotal - zeroCount);
-  const isSelectedMode = (randomMode === 'selected');
-  const displayRange = sanitizeRandomRange(randomRange, true);
-
   const importedTs = typeof formatLocalTimestamp === 'function'
     ? formatLocalTimestamp(loadedFileImportedAt, '')
     : '';
@@ -625,25 +530,14 @@ function renderAll() {
     : `${loadedFileName} (${cells.length} data)`;
   setPillContent(renderIcon('file', { className: 'icon-sky-light', size: 15 }), pillText);
   if (activeFilePill) {
-    const wibUpdated = (loadedMacroIsOnlineTemp && loadedOnlineUpdatedAt && typeof formatWibTimestamp === 'function')
-      ? formatWibTimestamp(loadedOnlineUpdatedAt, '')
-      : '';
-    activeFilePill.title = wibUpdated
-      ? `${pillText} · ONLINE DB · Diperbarui: ${wibUpdated}`
+    activeFilePill.title = loadedMacroIsOnlineTemp
+      ? `${pillText} · DILOC Editor: ${describeOnlineDataAge(loadedOnlineUpdatedAt).text}`
       : pillText;
   }
   renderMismatchBanner(cells.length);
 
-  const validSelectedCount = Array.from(selectedSet).filter(idx => (
-    idx >= 0 && idx < cells.length && isCellEligibleForRandomize(cells[idx], headerMeta[idx] || null)
-  )).length;
-
-  renderStatsBadges(randomizableCount, lockedTotal, zeroCount, textCount, validSelectedCount);
-
-  const effectivePreviewRange = sanitizeRandomRange(randomRange, false);
-  const previewResults = evaluateCellsWithMode(cells, randomMode, Array.from(selectedSet), headerMeta, effectivePreviewRange);
+  renderStatsBadges(cells.length, cells.filter(isEmptyCell).length);
   lastCells = cells;
-  lastPreviewResults = previewResults;
 
   const table = document.createElement('table');
   table.className = 'excel-table';
@@ -668,46 +562,21 @@ function renderAll() {
 
   const trOrig = document.createElement('tr');
   trOrig.className = 'row-orig';
-  trOrig.innerHTML = `<th class="sticky-col" scope="row">Nilai Asli</th>`;
-
-  const trCheck = document.createElement('tr');
-  trCheck.className = isSelectedMode ? 'row-check' : 'row-check dimmed-check-row';
-  const checkStickyTitle = isSelectedMode
-    ? `Centang sel angka yang ingin di-randomize ±${effectivePreviewRange}`
-    : "Diredupkan karena mode Off / All (klik kotak centang untuk langsung beralih ke Selected)";
-  const checkRowLabel = displayRange > 0 ? `Randomize (±${displayRange})` : 'Randomize';
-  trCheck.innerHTML = `<th class="sticky-col" scope="row" title="${checkStickyTitle}">${checkRowLabel}</th>`;
-
-  const trPreview = document.createElement('tr');
-  trPreview.className = 'row-preview';
-  trPreview.innerHTML = `<th class="sticky-col" scope="row">Simulasi Preview</th>`;
+  trOrig.innerHTML = `<th class="sticky-col" scope="row">Nilai</th>`;
 
   cells.forEach((cell, idx) => {
     const meta = headerMeta[idx] || null;
-    const eligible = isCellEligibleForRandomize(cell, meta);
-    const lockReason = !eligible
-      ? (typeof getCellRandomizeLockReason === 'function' ? getCellRandomizeLockReason(cell, meta) : 'text')
-      : '';
-    const isChecked = eligible && selectedSet.has(idx);
-    const highlightSelected = isSelectedMode && isChecked;
-    const prev = previewResults[idx];
+    const kind = getCellKind(cell, meta);
 
     const th = document.createElement('th');
     th.dataset.colIdx = idx;
     th.textContent = `#${idx + 1}`;
-    if (eligible) {
-      th.classList.add('clickable-col');
-      th.title = "Klik untuk centang/hapus centang sel ini";
-      th.addEventListener('click', () => toggleCellSelection(idx));
-    }
-    if (highlightSelected) th.classList.add('col-selected');
     trIndex.appendChild(th);
 
     const tdEq = document.createElement('td');
     tdEq.dataset.colIdx = idx;
     tdEq.textContent = meta ? meta.equipment : '-';
     tdEq.title = meta ? meta.equipment : '';
-    if (highlightSelected) tdEq.classList.add('col-selected');
     trEquip.appendChild(tdEq);
 
     const tdTag = document.createElement('td');
@@ -715,23 +584,17 @@ function renderAll() {
     const tagText = meta ? (meta.label ? `${meta.tag} (${meta.label})` : meta.tag) : `Sel #${idx + 1}`;
     tdTag.textContent = meta ? meta.tag : `Sel #${idx + 1}`;
     tdTag.title = tagText;
-    if (highlightSelected) tdTag.classList.add('col-selected');
     trTag.appendChild(tdTag);
 
     const tdUnit = document.createElement('td');
     tdUnit.dataset.colIdx = idx;
     if (meta && meta.unit && meta.unit !== '-') {
       tdUnit.textContent = meta.unit;
-    } else if (lockReason === 'dropdown') {
-      tdUnit.innerHTML = `<span class="lock-pill">DROPDOWN</span>`;
-    } else if (lockReason === 'text') {
-      tdUnit.innerHTML = `<span class="lock-pill">TEKS</span>`;
-    } else if (lockReason === 'zero') {
-      tdUnit.innerHTML = `<span class="lock-pill">NOL (0)</span>`;
+    } else if (kind !== 'number') {
+      tdUnit.innerHTML = `<span class="lock-pill">${kind === 'dropdown' ? 'DROPDOWN' : 'TEKS'}</span>`;
     } else {
       tdUnit.textContent = 'Angka';
     }
-    if (highlightSelected) tdUnit.classList.add('col-selected');
     trUnit.appendChild(tdUnit);
 
     const origText = cell.displayValue !== undefined
@@ -740,57 +603,8 @@ function renderAll() {
     const tdOrig = document.createElement('td');
     tdOrig.dataset.colIdx = idx;
     tdOrig.textContent = origText;
-    if (!eligible) tdOrig.classList.add('col-locked');
-    if (highlightSelected) tdOrig.classList.add('col-selected');
+    if (isEmptyCell(cell)) tdOrig.classList.add('col-locked');
     trOrig.appendChild(tdOrig);
-
-    const tdCheck = document.createElement('td');
-    tdCheck.dataset.colIdx = idx;
-    const cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.checked = isChecked;
-    cb.disabled = !eligible;
-
-    if (!eligible) {
-      tdCheck.classList.add('locked-cell');
-      if (cell.isDropdownArrow) {
-        tdCheck.title = `Terkunci: Dropdown panah (opsi valid ke-${cell.arrowStepIndex})`;
-      } else if (lockReason === 'dropdown') {
-        tdCheck.title = `Terkunci: Parameter dropdown (${meta && meta.type ? meta.type : 'select'}) tidak di-randomize`;
-      } else if (lockReason === 'zero') {
-        tdCheck.title = "Terkunci: Nilai 0 murni tidak di-randomize";
-      } else if (meta && typeof isMetaRandomizableAllowed === 'function' && !isMetaRandomizableAllowed(meta)) {
-        tdCheck.title = `Terkunci: Parameter tipe non-angka (${meta.type || meta.unit}) tidak di-randomize`;
-      } else {
-        tdCheck.title = "Terkunci: Input teks/huruf tidak di-randomize";
-      }
-    } else {
-      if (highlightSelected) tdCheck.classList.add('col-selected');
-      tdCheck.addEventListener('click', (e) => {
-        if (e.target !== cb) {
-          cb.checked = !cb.checked;
-        }
-        toggleCellSelection(idx, cb.checked);
-      });
-    }
-    tdCheck.appendChild(cb);
-    trCheck.appendChild(tdCheck);
-
-    const prevText = prev.displayValue !== undefined
-      ? (prev.displayValue === '' ? '(kosong)' : prev.displayValue)
-      : (prev.value === '' ? '(kosong)' : prev.value);
-    const tdPrev = document.createElement('td');
-    tdPrev.dataset.colIdx = idx;
-    tdPrev.textContent = prevText;
-    if (!eligible) {
-      tdPrev.classList.add('col-locked');
-    } else if (prev.changed) {
-      tdPrev.classList.add('preview-changed');
-      tdPrev.title = `Berubah dari ${origText} -> ${prevText}`;
-    } else if (highlightSelected) {
-      tdPrev.classList.add('col-selected');
-    }
-    trPreview.appendChild(tdPrev);
   });
 
   tbody.appendChild(trIndex);
@@ -798,8 +612,6 @@ function renderAll() {
   tbody.appendChild(trTag);
   tbody.appendChild(trUnit);
   tbody.appendChild(trOrig);
-  tbody.appendChild(trCheck);
-  tbody.appendChild(trPreview);
 
   table.appendChild(tbody);
 
@@ -816,20 +628,6 @@ function renderAll() {
     applyTableColumnFilter();
   }
   wrapper.scrollLeft = prevScrollLeft;
-}
-
-async function toggleCellSelection(idx, explicitState) {
-  const shouldSelect = typeof explicitState === 'boolean' ? explicitState : !selectedSet.has(idx);
-  if (shouldSelect) {
-    selectedSet.add(idx);
-    if (randomMode !== 'selected') {
-      randomMode = 'selected';
-    }
-  } else {
-    selectedSet.delete(idx);
-  }
-  await saveSettings();
-  renderAll();
 }
 
 if (themeToggleBtn) {
@@ -861,15 +659,6 @@ if (macroFileOptions) {
         operatorStandardCounts = normalizeStandardCounts(result.operatorStandardCounts, null, macrosByPreset);
         activePreset = result.activePreset;
         headerMeta = result.headerMeta || [];
-        selectedCellsByPreset = result.selectedCellsByPreset || {};
-        selectedSet = new Set(result.selectedCellIndices || []);
-        if (typeof result.randomMode === 'string') {
-          randomMode = result.randomMode;
-        }
-        if (result.randomRange !== undefined) {
-          randomRange = sanitizeRandomRange(result.randomRange, true);
-        }
-
         hideOptionsAlert();
         syncOptionsOnlineLiveSyncState(false);
         renderAll();
@@ -908,14 +697,6 @@ if (syncMasterBtn) {
   });
 }
 
-modeButtons.forEach(btn => {
-  btn.addEventListener('click', async () => {
-    randomMode = btn.dataset.mode;
-    await saveSettings();
-    renderAll();
-  });
-});
-
 presetButtons.forEach(btn => {
   btn.addEventListener('click', async () => {
     await applyBuiltInPreset(btn.dataset.preset, false);
@@ -934,39 +715,6 @@ filterButtons.forEach(btn => {
   });
 });
 
-if (selectAllNumBtn) {
-  selectAllNumBtn.addEventListener('click', async () => {
-    if (!loadedSequence || loadedSequence.length === 0) return;
-    const cells = groupSequenceIntoCells(loadedSequence);
-    selectedSet = new Set(
-      cells
-        .filter(c => isCellEligibleForRandomize(c, headerMeta[c.index] || null))
-        .map(c => c.index)
-    );
-    randomMode = 'selected';
-    await saveSettings();
-    renderAll();
-  });
-}
-
-if (clearAllBtn) {
-  clearAllBtn.addEventListener('click', async () => {
-    selectedSet.clear();
-    randomMode = 'off';
-    await saveSettings();
-    renderAll();
-    notifySaved("Pilihan di-reset & mode kembali ke Off", "reset");
-  });
-}
-
-if (rerollPreviewBtn) {
-  rerollPreviewBtn.addEventListener('click', () => {
-    if (randomMode === 'off') return;
-    renderAll();
-    notifySaved("Simulasi preview diperbarui", "dice");
-  });
-}
-
 async function buildNativeExportPayload() {
   let storageData = {};
   try {
@@ -974,9 +722,7 @@ async function buildNativeExportPayload() {
       'savedMacro',
       'activePreset',
       'headerMeta',
-      'operatorStandardCounts',
-      'selectedCellsByPreset',
-      'selectedCellIndices'
+      'operatorStandardCounts'
     ]);
   } catch (e) {
     storageData = {};
@@ -1001,7 +747,7 @@ async function buildNativeExportPayload() {
     : activePreset;
   const resolvedOpKey = (storedPreset && PRESET_NAMES[storedPreset] && ((savedMacro && savedMacro.isOnlineDbTemp) || Number(stdCounts[storedPreset]) === cells.length))
     ? storedPreset
-    : (resolveStrictOperatorByCount(cells.length, stdCounts, fileName) || getPresetStorageKey(storedPreset));
+    : (resolveStrictOperatorByCount(cells.length, stdCounts, fileName) || storedPreset);
   const opLapNum = resolvedOpKey === 'operator2' ? 2 : (resolvedOpKey === 'operator3' ? 3 : 1);
 
   let exportMeta = (Array.isArray(storageData && storageData.headerMeta) && storageData.headerMeta.length > 0)
@@ -1016,39 +762,14 @@ async function buildNativeExportPayload() {
     } catch (e) {}
   }
 
-  const byPreset = (storageData && storageData.selectedCellsByPreset && typeof storageData.selectedCellsByPreset === 'object')
-    ? storageData.selectedCellsByPreset
-    : selectedCellsByPreset;
-  let storedCheckedList;
-  if (byPreset && Array.isArray(byPreset[resolvedOpKey])) {
-    storedCheckedList = byPreset[resolvedOpKey];
-  } else if (Array.isArray(storageData && storageData.selectedCellIndices)) {
-    storedCheckedList = storageData.selectedCellIndices;
-  } else {
-    storedCheckedList = Array.from(selectedSet);
-  }
-  const storedCheckedSet = new Set(
-    storedCheckedList.filter(idx => Number.isInteger(idx) && idx >= 0 && idx < cells.length)
-  );
-
   const exportedCells = cells.map((cell) => {
     const meta = exportMeta[cell.index] || null;
-    const eligible = isCellEligibleForRandomize(cell, meta);
-    const isChecked = eligible ? storedCheckedSet.has(cell.index) : false;
-    const lockReason = !eligible
-      ? (typeof getCellRandomizeLockReason === 'function' ? getCellRandomizeLockReason(cell, meta) : 'text')
-      : '';
-    const cellType = (cell.isDropdownArrow || lockReason === 'dropdown' || (meta && /select|dropdown/i.test(String(meta.type || ''))))
-      ? 'dropdown'
-      : (cell.isNumeric && (!meta || isMetaRandomizableAllowed(meta)) ? 'number' : 'text');
-
     return {
       index: cell.index,
       tag: meta && meta.tag ? meta.tag : `Sel #${cell.index + 1}`,
       equipment: meta && meta.equipment ? meta.equipment : '-',
-      type: cellType,
-      value: resolveCleanExportValue(cell, meta),
-      checked: isChecked
+      type: getCellKind(cell, meta),
+      value: resolveCleanExportValue(cell, meta)
     };
   });
 
@@ -1136,15 +857,14 @@ async function performClearLoadedFile() {
   loadedOnlineUpdatedAt = '';
   activePreset = '';
   headerMeta = [];
-  selectedSet = new Set();
   hideOptionsAlert();
   syncOptionsOnlineLiveSyncState(false);
   try {
     await chrome.storage.local.remove(['savedMacro', 'activePreset', 'headerMeta', 'fileSourceType']);
-    await chrome.storage.local.set({ selectedCellIndices: [] });
+    await chrome.storage.local.set({ onlineDbAdminMode: false });
   } catch (e) {}
   renderAll();
-  notifySaved('File termuat dilepas (preset centang aman)', 'xCircle');
+  notifySaved('File termuat dilepas', 'xCircle');
 }
 
 if (clearFileBtn) {
@@ -1320,9 +1040,6 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
         if (!changes.headerMeta) {
           headerMeta = [];
         }
-        if (!changes.selectedCellIndices && !changes.selectedCellsByPreset) {
-          selectedSet = new Set();
-        }
       }
       tableDirty = true;
     }
@@ -1334,32 +1051,9 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       const val = changes.macrosByPreset.newValue;
       macrosByPreset = (val && typeof val === 'object') ? { ...val } : {};
     }
-    if (changes.randomMode) {
-      randomMode = changes.randomMode.newValue || 'off';
-      tableDirty = true;
-    }
-    if (changes.randomRange) {
-      randomRange = sanitizeRandomRange(changes.randomRange.newValue, true);
-      tableDirty = true;
-    }
     if (changes.activePreset) {
       activePreset = changes.activePreset.newValue || '';
       tableDirty = true;
-    }
-    if (changes.selectedCellsByPreset) {
-      const nextByPreset = changes.selectedCellsByPreset.newValue;
-      selectedCellsByPreset = (nextByPreset && typeof nextByPreset === 'object')
-        ? { ...nextByPreset }
-        : {};
-      const key = getPresetStorageKey(activePreset);
-      selectedSet = new Set(Array.isArray(selectedCellsByPreset[key]) ? selectedCellsByPreset[key] : []);
-      tableDirty = true;
-    } else if (changes.selectedCellIndices) {
-      selectedSet = new Set(Array.isArray(changes.selectedCellIndices.newValue) ? changes.selectedCellIndices.newValue : []);
-      tableDirty = true;
-    } else if (changes.activePreset) {
-      const key = getPresetStorageKey(activePreset);
-      selectedSet = new Set(Array.isArray(selectedCellsByPreset[key]) ? selectedCellsByPreset[key] : []);
     }
     if (changes.headerMeta) {
       headerMeta = Array.isArray(changes.headerMeta.newValue) ? changes.headerMeta.newValue : [];
@@ -1385,6 +1079,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   syncOptionsVersionBadge();
   hydrateDataIcons();
   initCustomTooltips();
+  removeLegacyRandomizeStorage();
 
   const data = await chrome.storage.local.get([...UNIFIED_STORAGE_KEYS, 'fileSourceType']);
   isMacroRunning = Boolean(data.macroRunning);
@@ -1454,32 +1149,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     activePreset = '';
     try {
       await chrome.storage.local.remove(['savedMacro', 'activePreset', 'headerMeta', 'fileSourceType']);
-      await chrome.storage.local.set({ selectedCellIndices: [] });
     } catch (e) {}
   }
 
-  randomMode = data.randomMode || 'off';
-  randomRange = sanitizeRandomRange(data.randomRange, true);
   headerMeta = hasValidMacro && Array.isArray(data.headerMeta) ? data.headerMeta : [];
   if (!hasValidMacro && !activePreset) {
     activePreset = data.activePreset && PRESET_SHORT_LABELS[data.activePreset] ? data.activePreset : '';
-  }
-
-  selectedCellsByPreset = (data.selectedCellsByPreset && typeof data.selectedCellsByPreset === 'object')
-    ? { ...data.selectedCellsByPreset }
-    : {};
-
-  const activeKey = getPresetStorageKey(activePreset);
-  if (hasValidMacro && Array.isArray(selectedCellsByPreset[activeKey])) {
-    selectedSet = new Set(selectedCellsByPreset[activeKey]);
-  } else if (hasValidMacro && Object.keys(selectedCellsByPreset).length === 0 && Array.isArray(data.selectedCellIndices)) {
-    selectedSet = new Set(data.selectedCellIndices);
-    if (data.selectedCellIndices.length > 0) {
-      selectedCellsByPreset[activeKey] = data.selectedCellIndices.slice();
-      await chrome.storage.local.set({ selectedCellsByPreset });
-    }
-  } else {
-    selectedSet = new Set();
   }
 
   if (hasValidMacro && headerMeta.length === 0 && activePreset) {

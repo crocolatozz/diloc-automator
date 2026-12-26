@@ -36,9 +36,6 @@
       --alert-err-bg: #fef2f2;
       --alert-err-border: #ef4444;
       --alert-err-text: #991b1b;
-      --rand-badge-bg: rgba(16, 185, 129, 0.14);
-      --rand-badge-border: rgba(16, 185, 129, 0.55);
-      --rand-badge-text: #047857;
       --status-mismatch-text: #b45309;
       --btn-disabled-bg: #cbd5e1;
       --btn-disabled-text: #64748b;
@@ -83,9 +80,6 @@
       --alert-err-bg: rgba(220, 38, 38, 0.2);
       --alert-err-border: #ef4444;
       --alert-err-text: #fecaca;
-      --rand-badge-bg: rgba(16, 185, 129, 0.16);
-      --rand-badge-border: rgba(52, 211, 153, 0.55);
-      --rand-badge-text: #34d399;
       --status-mismatch-text: #fbbf24;
       --btn-disabled-bg: #1e293b;
       --btn-disabled-text: #64748b;
@@ -558,128 +552,6 @@
       color: var(--status-mismatch-text);
     }
 
-    .ctrl-card {
-      width: 100%;
-      min-width: 0;
-      max-width: 100%;
-      box-sizing: border-box;
-      background: var(--bg-card);
-      border: 1px solid var(--border-soft);
-      border-radius: 8px;
-      padding: 8px 9px;
-      margin: 0;
-      text-align: left;
-      transition: background-color 0.25s ease, border-color 0.25s ease;
-    }
-
-    .ctrl-header {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--text-secondary);
-      margin-bottom: 6px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 5px;
-      min-width: 0;
-      max-width: 100%;
-      box-sizing: border-box;
-      transition: color 0.25s ease;
-    }
-
-    .ctrl-title-left {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      min-width: 0;
-    }
-
-    .range-pill-group {
-      display: inline-flex;
-      align-items: center;
-      gap: 2px;
-      padding: 2px;
-      border-radius: 99px;
-      background: var(--bg-pill-track);
-      border: 1px solid var(--border-soft);
-      flex-shrink: 0;
-      transition: background-color 0.25s ease, border-color 0.25s ease;
-    }
-
-    .range-option {
-      border: 1px solid transparent;
-      border-radius: 99px;
-      padding: 2px 6px;
-      background: transparent;
-      color: var(--text-muted);
-      font-size: 10.5px;
-      font-weight: 700;
-      line-height: 1.3;
-      cursor: pointer;
-      flex-shrink: 0;
-      transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
-    }
-
-    .range-option:hover:not(.active) {
-      background: var(--bg-hover);
-      color: var(--text-title);
-    }
-
-    .range-option.active {
-      background: var(--rand-badge-bg);
-      border-color: var(--rand-badge-border);
-      color: var(--rand-badge-text);
-    }
-
-    .segmented-pill {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 5px;
-      width: 100%;
-      padding: 3px;
-      border-radius: 7px;
-      background: var(--bg-pill-track);
-      border: 1px solid var(--border-soft);
-      min-width: 0;
-      max-width: 100%;
-      box-sizing: border-box;
-      transition: background-color 0.25s ease, border-color 0.25s ease;
-    }
-
-    .seg-option {
-      width: 100%;
-      box-sizing: border-box;
-      border: 1px solid var(--border-opt-inactive);
-      border-radius: 5px;
-      padding: 5px 4px;
-      background: var(--bg-opt-inactive);
-      color: var(--text-secondary);
-      font-size: 11.5px;
-      font-weight: 600;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 3px;
-      min-width: 0;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      text-align: center;
-      transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
-    }
-
-    .seg-option:hover:not(.active) {
-      background: var(--bg-hover);
-      color: var(--text-title);
-    }
-
-    .seg-option.active {
-      background: var(--bg-pill-active);
-      border-color: var(--border-pill-active);
-      color: var(--text-pill-active);
-    }
-
     .stepper-row {
       display: flex;
       align-items: center;
@@ -900,6 +772,45 @@
       transition: border-color 0.25s ease, color 0.25s ease;
     }
 
+    .load-online-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid #0284c7;
+      border-radius: 8px;
+      background: #0284c7;
+      color: #ffffff;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .load-online-btn:hover:not(:disabled) {
+      background: #0369a1;
+    }
+
+    .load-online-btn:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+
+    .status-line-time {
+      font-size: 10.5px;
+      color: var(--text-secondary);
+    }
+
+    .status-line-time.is-stale {
+      color: #d97706;
+      font-weight: 700;
+    }
+
+    .status-line-time[hidden] {
+      display: none;
+    }
+
     .outside-shift-row {
       flex-wrap: wrap;
       cursor: pointer;
@@ -1045,7 +956,7 @@
       <div class="popup-brand">
         <span data-icon="robotRed" data-icon-size="18"></span>
         <h4>DILOC Automator</h4>
-        <span class="popup-ver-badge">v2.4.1</span>
+        <span class="popup-ver-badge">v2.5.0</span>
       </div>
       <button
         id="themeToggleBtn"
@@ -1067,6 +978,11 @@
       <span>Load File .PMR / .JSON</span>
     </div>
 
+    <button type="button" id="loadOnlineBtn" class="load-online-btn">
+      <span data-icon="download" data-icon-size="13"></span>
+      <span class="load-online-text">Ambil dari DILOC Editor</span>
+    </button>
+
     <div id="statusCard" class="status-card" hidden>
       <div id="clearFileBtnWrap" class="tooltip-wrap clear-file-wrap" data-tooltip="Hapus file termuat" data-tooltip-pos="bottom" data-tooltip-align="right" hidden>
         <button id="clearFileBtn" type="button" class="clear-file-btn" aria-label="Hapus file termuat">
@@ -1075,25 +991,7 @@
       </div>
       <div id="statusLineFile" class="status-line status-line-file"></div>
       <div id="statusLineOp" class="status-line status-line-op"></div>
-    </div>
-
-    <div class="ctrl-card">
-      <div class="ctrl-header">
-        <span class="ctrl-title-left">
-          <span data-icon="dice" data-icon-class="icon-orange" data-icon-size="13"></span>
-          <span>Randomize</span>
-        </span>
-        <div class="range-pill-group" role="radiogroup" aria-label="Range Randomize">
-          <button type="button" class="range-option active" data-rand-range="1" role="radio" aria-checked="true">±1</button>
-          <button type="button" class="range-option" data-rand-range="2" role="radio" aria-checked="false">±2</button>
-          <button type="button" class="range-option" data-rand-range="3" role="radio" aria-checked="false">±3</button>
-        </div>
-      </div>
-      <div class="segmented-pill" role="radiogroup" aria-label="Mode Randomize">
-        <button type="button" class="seg-option active" data-rand-mode="off" role="radio" aria-checked="true">Off</button>
-        <button type="button" class="seg-option" data-rand-mode="all" role="radio" aria-checked="false">All</button>
-        <button type="button" id="selectedModeBtn" class="seg-option" data-rand-mode="selected" role="radio" aria-checked="false">Cell (0)</button>
-      </div>
+      <div id="statusLineTime" class="status-line status-line-time" hidden></div>
     </div>
 
     <div class="stepper-row">
@@ -1114,12 +1012,12 @@
         <span>Luar Jam Aktif</span>
       </span>
       <input type="checkbox" id="outsideShiftToggle" aria-describedby="outsideShiftHint">
-      <span id="outsideShiftHint" class="outside-shift-hint" hidden>Aktifkan juga izinnya di web DILOC, lalu klik sel awal. Nilai asli dipakai (tanpa Randomize).</span>
+      <span id="outsideShiftHint" class="outside-shift-hint" hidden>Aktifkan juga izinnya di web DILOC, lalu klik sel awal.</span>
     </label>
 
     <div id="popupAlert" class="inline-alert" role="alert" hidden></div>
 
-    <div id="playBtnWrap" class="tooltip-wrap tooltip-block" data-tooltip="Muat file .pmr / .json terlebih dahulu" data-tooltip-pos="top" data-tooltip-align="center">
+    <div id="playBtnWrap" class="tooltip-wrap tooltip-block" data-tooltip="Ambil data DILOC Editor atau muat file terlebih dahulu" data-tooltip-pos="top" data-tooltip-align="center">
       <button id="toggleBtn" disabled>
         <span data-icon="play" data-icon-size="13"></span>
         <span>Play</span>
@@ -1128,7 +1026,7 @@
 
     <button id="openSettingsBtn" class="btn-setting">
       <span data-icon="settings" data-icon-class="icon-sky" data-icon-size="13"></span>
-      <span>Setting Sel &amp; Preset Operator</span>
+      <span>Tinjau Data &amp; Preset Operator</span>
     </button>
 
     <div class="footer-credit">© 2026 — Developed by FIKRI</div>
@@ -1141,7 +1039,7 @@
       </div>
       <h5 id="clearConfirmTitle" class="confirm-modal-title">Hapus File Termuat?</h5>
       <p class="confirm-modal-desc">
-        File aktif berikut akan dilepas, namun preset centang Op. Lap tetap aman:
+        File aktif berikut akan dilepas:
         <span id="clearConfirmFileName" class="confirm-modal-file"></span>
       </p>
       <div class="confirm-modal-actions">
@@ -1155,7 +1053,7 @@
   <script src="firebase-config.js"></script>
   <script src="firestore-sync.js"></script>
   <script src="parser.js"></script>
-  <script src="randomizer.js"></script>
+  <script src="preset-utils.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

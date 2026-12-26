@@ -2,6 +2,21 @@
 
 Semua perubahan penting pada proyek **DILOC Automator** (sebelumnya *PMR Web Runner*) dicatat dalam file ini.
 
+## [2.5.0] - 2026-12-26
+
+### Removed
+- **Randomize:** Mode Off/All/Cell, rentang ±1–±3, centang sel, simulasi acak, dan storage terkait dihapus. `randomizer.js` menjadi `preset-utils.js`. Field `checked` pada JSON impor diabaikan dan tidak lagi diekspor.
+
+### Added
+- **Tombol "Ambil dari DILOC Editor" (`popup.html`, `popup.js`):** Memuat `diloc_admin_mode` untuk operator tab aktif tanpa 5x klik. Jumlah baris dikunci 1 karena data hanya untuk satu jam.
+- **Umur Data (`firestore-sync.js`, `popup.js`, `content.js`):** Ditampilkan di popup dan modal konfirmasi, dengan peringatan jika lebih dari 60 menit, waktunya tidak diketahui, atau versi terbaru gagal diambil saat Play.
+- **Filter "Kosong" di Options (`options.html`, `options.js`).**
+
+### Fixed
+- **Sel Kosong (`content.js`):** Dilewati dan dilaporkan, tidak lagi menghapus isi sel DILOC.
+- **Tanggal DILOC Editor (`firestore-sync.js`):** `DD/MM/YY HH:mm` tidak lagi terbaca sebagai `MM/DD`, dan `exportedAt` diutamakan.
+- **File Biasa Ikut Terhapus (`parser.js`, `content.js`):** Memuat file biasa sekarang menutup sesi ONLINE DB.
+
 ## [2.4.1] - 2026-12-26
 
 ### Fixed

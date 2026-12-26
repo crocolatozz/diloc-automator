@@ -9,13 +9,9 @@ let operatorStandardCounts = {
   operator3: 0
 };
 let isMacroRunning = false;
-let randomMode = "off";
-let randomRange = 1;
 let typingSpeedMs = FIXED_TYPING_SPEED_MS;
 let rowCount = 1;
 let allowOutsideShift = false;
-let selectedCellIndices = [];
-let selectedCellsByPreset = {};
 let activePreset = "";
 let headerMeta = [];
 let currentTheme = "light";
@@ -29,11 +25,14 @@ let loadedMacroIsOnlineTemp = false;
 let onlineDbAdminMode = false;
 let loadedOnlineUpdatedAt = "";
 let isStartingPlayback = false;
+let isLoadingOnlineData = false;
 let onlinePopupLiveSync = null;
 
 const ONLINE_POPUP_SYNC_INTERVAL_MS = 4000;
 
 const fileLabel = document.getElementById('fileLabel');
+const loadOnlineBtn = document.getElementById('loadOnlineBtn');
+const statusLineTime = document.getElementById('statusLineTime');
 const statusCard = document.getElementById('statusCard');
 const statusLineFile = document.getElementById('statusLineFile');
 const statusLineOp = document.getElementById('statusLineOp');
@@ -43,9 +42,6 @@ const popupAlert = document.getElementById('popupAlert');
 const playBtnWrap = document.getElementById('playBtnWrap');
 const toggleBtn = document.getElementById('toggleBtn');
 const openSettingsBtn = document.getElementById('openSettingsBtn');
-const selectedModeBtn = document.getElementById('selectedModeBtn');
-const randModeButtons = document.querySelectorAll('[data-rand-mode]');
-const randRangeButtons = document.querySelectorAll('[data-rand-range]');
 const rowDecBtn = document.getElementById('rowDecBtn');
 const rowIncBtn = document.getElementById('rowIncBtn');
 const rowCountInput = document.getElementById('rowCountInput');
@@ -56,16 +52,6 @@ const clearConfirmModal = document.getElementById('clearConfirmModal');
 const clearConfirmFileName = document.getElementById('clearConfirmFileName');
 const confirmClearCancelBtn = document.getElementById('confirmClearCancelBtn');
 const confirmClearOkBtn = document.getElementById('confirmClearOkBtn');
-
-function resolveSelectedForPreset(byPresetObj, legacyArray, presetKey) {
-  if (presetKey && byPresetObj && typeof byPresetObj === 'object' && Array.isArray(byPresetObj[presetKey])) {
-    return byPresetObj[presetKey];
-  }
-  if ((!byPresetObj || Object.keys(byPresetObj).length === 0) && Array.isArray(legacyArray)) {
-    return legacyArray;
-  }
-  return [];
-}
 
 function sanitizeRowCount(val) {
   const n = parseInt(val, 10);
@@ -231,23 +217,31 @@ function renderStatusCard(totalCells, fileOp, webOp) {
     statusLineFile.title = '';
     statusLineOp.innerHTML = '';
     statusLineOp.title = '';
+    if (statusLineTime) statusLineTime.hidden = true;
     statusLineOp.classList.remove('is-match', 'is-mismatch');
     return;
   }
 
   statusCard.hidden = false;
 
-  const wibUpdated = (loadedMacroIsOnlineTemp && loadedOnlineUpdatedAt && typeof formatWibTimestamp === 'function')
-    ? formatWibTimestamp(loadedOnlineUpdatedAt, '')
-    : '';
+  if (statusLineTime) {
+    statusLineTime.hidden = !loadedMacroIsOnlineTemp;
+    if (loadedMacroIsOnlineTemp) {
+      const age = describeOnlineDataAge(loadedOnlineUpdatedAt);
+      statusLineTime.classList.toggle('is-stale', age.isStale);
+      statusLineTime.innerHTML = `${renderIcon(age.isStale ? 'warn' : 'clock', { size: 12 })}<span class="status-line-text"></span>`;
+      statusLineTime.querySelector('.status-line-text').textContent = age.text;
+      statusLineTime.title = age.isStale
+        ? 'Data mungkin bukan untuk jam ini. Cek sinkronisasi DILOC Editor di HP.'
+        : 'Waktu terakhir data dikirim DILOC Editor';
+    }
+  }
   const baseFileName = loadedFileName || 'macro.pmr';
 
   statusLineFile.innerHTML = `${renderIcon('file', { className: 'icon-sky', size: 13 })}<span class="status-line-text"></span>`;
   const fileTextEl = statusLineFile.querySelector('.status-line-text');
   fileTextEl.textContent = baseFileName;
-  statusLineFile.title = wibUpdated
-    ? `${baseFileName} (ONLINE DB · Diperbarui: ${wibUpdated})`
-    : baseFileName;
+  statusLineFile.title = loadedMacroIsOnlineTemp ? `${baseFileName} (DILOC Editor)` : baseFileName;
 
   const expectedCount = Number(operatorStandardCounts[fileOp]) || 0;
   const cells = groupSequenceIntoCells(loadedSequence);
@@ -283,13 +277,11 @@ function renderStatusCard(totalCells, fileOp, webOp) {
   } else if (hasIncompleteWarn) {
     opTooltipText = comp.isColumnMismatch && expectedCount > 0
       ? `Data belum lengkap: ${totalCells} dari ${expectedCount} kolom (tetap bisa dijalankan)`
-      : `Data memiliki ${comp.emptyCellCount} sel kosong (tetap bisa dijalankan)`;
+      : `Data memiliki ${comp.emptyCellCount} sel kosong (akan dilewati)`;
   } else {
     opTooltipText = `Cocok dengan tab aktif (${PRESET_SHORT_LABELS[webOp]})`;
   }
-  statusLineOp.title = wibUpdated
-    ? `${opTooltipText} · Diperbarui: ${wibUpdated}`
-    : opTooltipText;
+  statusLineOp.title = opTooltipText;
 }
 
 function updateClearFileButtonState(hasLoadedFile) {
@@ -306,7 +298,7 @@ function updatePlayButtonTooltip(hasFile, fileOp, webOp) {
     return;
   }
   if (!hasFile) {
-    setElementTooltip(playBtnWrap, 'Muat file .pmr / .json terlebih dahulu');
+    setElementTooltip(playBtnWrap, 'Ambil data DILOC Editor atau muat file terlebih dahulu');
     return;
   }
   if (!activeTabContext || !webOp) {
@@ -323,44 +315,30 @@ function updatePlayButtonTooltip(hasFile, fileOp, webOp) {
   setElementTooltip(playBtnWrap, '');
 }
 
-function updateSelectedCountLabel(totalCells) {
-  const validList = Array.isArray(selectedCellIndices)
-    ? (typeof totalCells === 'number'
-      ? selectedCellIndices.filter(idx => idx >= 0 && idx < totalCells)
-      : selectedCellIndices)
-    : [];
-  if (selectedModeBtn) {
-    selectedModeBtn.textContent = `Cell (${validList.length})`;
-  }
+// Satu data ONLINE DB = pembacaan untuk satu jam, jadi tidak boleh disalin ke beberapa baris
+function getEffectiveRowCount() {
+  return loadedMacroIsOnlineTemp ? 1 : rowCount;
 }
 
-function syncRandomModePills(totalCells) {
-  randModeButtons.forEach(btn => {
-    const isActive = btn.dataset.randMode === randomMode;
-    btn.classList.toggle('active', isActive);
-    btn.setAttribute('aria-checked', String(isActive));
-  });
-  updateSelectedCountLabel(totalCells);
-}
-
-function syncRandomRangePills() {
-  const safe = sanitizeRandomRange(randomRange, true);
-  randRangeButtons.forEach(btn => {
-    const isActive = safe > 0 && parseInt(btn.dataset.randRange, 10) === safe;
-    btn.classList.toggle('active', isActive);
-    btn.setAttribute('aria-checked', String(isActive));
-  });
+function syncOnlineLoadButton() {
+  if (!loadOnlineBtn) return;
+  loadOnlineBtn.disabled = isMacroRunning || isLoadingOnlineData;
+  loadOnlineBtn.querySelector('.load-online-text').textContent = isLoadingOnlineData
+    ? 'Mengambil data...'
+    : 'Ambil dari DILOC Editor';
 }
 
 function syncRowCountStepper() {
   if (rowCountInput) {
-    rowCountInput.value = String(rowCount);
+    rowCountInput.value = String(getEffectiveRowCount());
+    rowCountInput.disabled = loadedMacroIsOnlineTemp;
+    rowCountInput.title = loadedMacroIsOnlineTemp ? 'Data DILOC Editor hanya untuk 1 baris (1 jam)' : '';
   }
   if (rowDecBtn) {
-    rowDecBtn.disabled = rowCount <= 1;
+    rowDecBtn.disabled = loadedMacroIsOnlineTemp || rowCount <= 1;
   }
   if (rowIncBtn) {
-    rowIncBtn.disabled = rowCount >= 4;
+    rowIncBtn.disabled = loadedMacroIsOnlineTemp || rowCount >= 4;
   }
 }
 
@@ -370,14 +348,13 @@ function syncOutsideShiftToggle() {
 }
 
 function updateUIState() {
-  syncRandomRangePills();
+  syncOnlineLoadButton();
   syncRowCountStepper();
   syncOutsideShiftToggle();
 
   const webOp = getEffectiveWebOperator();
 
   if (!loadedSequence || loadedSequence.length === 0) {
-    syncRandomModePills();
     renderStatusCard(0, '', webOp);
     updateClearFileButtonState(false);
     updatePlayButtonTooltip(false, '', webOp);
@@ -402,7 +379,6 @@ function updateUIState() {
   const fileOp = getResolvedFileOperator(cells);
   const isOperatorMatch = Boolean(fileOp && webOp && webOp === fileOp);
 
-  syncRandomModePills(cells.length);
   renderStatusCard(cells.length, fileOp, webOp);
   updateClearFileButtonState(Boolean(fileOp && PRESET_SHORT_LABELS[fileOp]));
   updatePlayButtonTooltip(true, fileOp, webOp);
@@ -575,14 +551,6 @@ function handleDroppedFile(file) {
       operatorStandardCounts = normalizeStandardCounts(result.operatorStandardCounts, null, macrosByPreset);
       activePreset = result.activePreset;
       headerMeta = result.headerMeta || [];
-      selectedCellsByPreset = result.selectedCellsByPreset || {};
-      selectedCellIndices = result.selectedCellIndices || [];
-      if (typeof result.randomMode === 'string') {
-        randomMode = result.randomMode;
-      }
-      if (result.randomRange !== undefined) {
-        randomRange = sanitizeRandomRange(result.randomRange, true);
-      }
       isMacroRunning = false;
 
       hidePopupInlineAlert();
@@ -603,9 +571,54 @@ function handleDroppedFile(file) {
   reader.readAsText(file);
 }
 
+async function loadOnlineDataForActiveTab() {
+  if (isLoadingOnlineData || isMacroRunning || isStartingPlayback) return;
+  isLoadingOnlineData = true;
+  hidePopupInlineAlert();
+  syncOnlineLoadButton();
+
+  try {
+    await refreshActiveTabContext(true);
+    const webOp = getEffectiveWebOperator();
+    if (!webOp) {
+      showPopupInlineAlert('Buka dulu halaman logsheet DILOC, lalu klik lagi.', 'warn');
+      return;
+    }
+
+    let counts = await getStandardOperatorCountsFromStorage();
+    if (!(Number(counts[webOp]) > 0)) {
+      const masterRes = await syncMasterParametersFromFirestore();
+      if (masterRes && masterRes.counts) counts = masterRes.counts;
+    }
+
+    const entry = await fetchSingleOnlineDbOperatorDoc(webOp, Number(counts[webOp]) || 0);
+    if (entry.networkError) {
+      showPopupInlineAlert('Gagal terhubung ke database. Cek koneksi lalu coba lagi.', 'error');
+      return;
+    }
+    if (!entry.hasData) {
+      showPopupInlineAlert(`Data ${PRESET_SHORT_LABELS[webOp]} di DILOC Editor masih kosong. Pastikan Live Sync di HP aktif.`, 'warn');
+      return;
+    }
+
+    // UI diperbarui lewat listener chrome.storage.onChanged
+    await persistImportedMacroFile(entry.fileName, entry.payload, {
+      isOnlineDbTemp: true,
+      forcedOperatorKey: webOp,
+      onlineUpdatedAt: entry.updatedAt,
+      onlineSyncFingerprint: entry.fingerprint
+    });
+  } catch (err) {
+    showPopupInlineAlert((err && err.message) || 'Gagal memuat data dari DILOC Editor.', 'error');
+  } finally {
+    isLoadingOnlineData = false;
+    updateUIState();
+  }
+}
+
 function openImportMiniWindow() {
   if (fileLabel && fileLabel.classList.contains('disabled')) return;
-  const importUrl = chrome.runtime.getURL('import.html');
+  const importUrl = chrome.runtime.getURL('import.html?mode=file');
   if (chrome.windows && typeof chrome.windows.create === 'function') {
     chrome.windows.create({
       url: importUrl,
@@ -656,10 +669,8 @@ async function sanitizeAndClearInvalidStoredMacro(data, stdCounts) {
     loadedOnlineUpdatedAt = "";
     activePreset = "";
     headerMeta = [];
-    selectedCellIndices = [];
     try {
       await chrome.storage.local.remove(['savedMacro', 'activePreset', 'headerMeta', 'fileSourceType']);
-      await chrome.storage.local.set({ selectedCellIndices: [] });
     } catch (e) {}
     return false;
   }
@@ -700,6 +711,7 @@ async function triggerBackgroundMasterSync() {
 document.addEventListener('DOMContentLoaded', async () => {
   hydrateDataIcons();
   initCustomTooltips();
+  removeLegacyRandomizeStorage();
 
   try {
     const data = await chrome.storage.local.get([...UNIFIED_STORAGE_KEYS, 'fileSourceType']);
@@ -727,8 +739,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     storedMacroRunning = Boolean(data.macroRunning);
     isMacroRunning = storedMacroRunning;
     onlineDbAdminMode = Boolean(data.onlineDbAdminMode);
-    randomMode = data.randomMode || "off";
-    randomRange = sanitizeRandomRange(data.randomRange, true);
 
     const migrationPayload = {};
     typingSpeedMs = FIXED_TYPING_SPEED_MS;
@@ -748,14 +758,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (hasValidMacro) {
       headerMeta = Array.isArray(data.headerMeta) ? data.headerMeta : [];
     }
-    selectedCellsByPreset = (data.selectedCellsByPreset && typeof data.selectedCellsByPreset === 'object')
-      ? { ...data.selectedCellsByPreset }
-      : {};
-
-    selectedCellIndices = hasValidMacro
-      ? resolveSelectedForPreset(selectedCellsByPreset, data.selectedCellIndices, activePreset)
-      : [];
-
     await refreshActiveTabContext(true);
     syncPopupOnlineLiveSyncState(true);
     triggerBackgroundMasterSync();
@@ -848,23 +850,12 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
         if (!changes.headerMeta) {
           headerMeta = [];
         }
-        if (!changes.selectedCellIndices) {
-          selectedCellIndices = [];
-        }
       }
       dirty = true;
     }
     if (changes.macrosByPreset) {
       const val = changes.macrosByPreset.newValue;
       macrosByPreset = (val && typeof val === 'object') ? { ...val } : {};
-    }
-    if (changes.randomMode) {
-      randomMode = changes.randomMode.newValue || "off";
-      dirty = true;
-    }
-    if (changes.randomRange) {
-      randomRange = sanitizeRandomRange(changes.randomRange.newValue, true);
-      dirty = true;
     }
     if (changes.typingSpeedMs) {
       typingSpeedMs = FIXED_TYPING_SPEED_MS;
@@ -884,24 +875,6 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     if (changes.headerMeta) {
       headerMeta = Array.isArray(changes.headerMeta.newValue) ? changes.headerMeta.newValue : [];
       dirty = true;
-    }
-    if (changes.selectedCellsByPreset) {
-      const nextByPreset = changes.selectedCellsByPreset.newValue;
-      selectedCellsByPreset = (nextByPreset && typeof nextByPreset === 'object')
-        ? { ...nextByPreset }
-        : {};
-      selectedCellIndices = resolveSelectedForPreset(selectedCellsByPreset, selectedCellIndices, activePreset);
-      dirty = true;
-    } else if (changes.selectedCellIndices) {
-      selectedCellIndices = Array.isArray(changes.selectedCellIndices.newValue)
-        ? changes.selectedCellIndices.newValue
-        : [];
-      if (activePreset && PRESET_SHORT_LABELS[activePreset]) {
-        selectedCellsByPreset[activePreset] = selectedCellIndices.slice();
-      }
-      dirty = true;
-    } else if (changes.activePreset) {
-      selectedCellIndices = resolveSelectedForPreset(selectedCellsByPreset, [], activePreset);
     }
     if (changes.macroRunning) {
       storedMacroRunning = Boolean(changes.macroRunning.newValue);
@@ -957,12 +930,11 @@ async function performClearLoadedFile() {
   loadedOnlineUpdatedAt = "";
   activePreset = "";
   headerMeta = [];
-  selectedCellIndices = [];
   hidePopupInlineAlert();
   syncPopupOnlineLiveSyncState(false);
   try {
     await chrome.storage.local.remove(['savedMacro', 'activePreset', 'headerMeta', 'fileSourceType']);
-    await chrome.storage.local.set({ selectedCellIndices: [] });
+    await chrome.storage.local.set({ onlineDbAdminMode: false });
   } catch (e) {}
   updateUIState();
 }
@@ -1035,36 +1007,6 @@ if (fileLabel) {
   });
 }
 
-randModeButtons.forEach(btn => {
-  btn.addEventListener('click', async () => {
-    if (isSyncingFromStorage) return;
-    const nextMode = btn.dataset.randMode || 'off';
-    randomMode = nextMode;
-    const payload = { randomMode };
-    if (nextMode !== 'off' && sanitizeRandomRange(randomRange, true) === 0) {
-      randomRange = 1;
-      payload.randomRange = 1;
-    }
-    syncRandomRangePills();
-    const totalCells = loadedSequence ? groupSequenceIntoCells(loadedSequence).length : undefined;
-    syncRandomModePills(totalCells);
-    await chrome.storage.local.set(payload);
-    if (randomMode === 'selected' && selectedCellIndices.length === 0) {
-      chrome.tabs.create({ url: chrome.runtime.getURL('options.html') });
-      window.close();
-    }
-  });
-});
-
-randRangeButtons.forEach(btn => {
-  btn.addEventListener('click', async () => {
-    if (isSyncingFromStorage) return;
-    randomRange = sanitizeRandomRange(btn.dataset.randRange, false);
-    syncRandomRangePills();
-    await chrome.storage.local.set({ randomRange });
-  });
-});
-
 async function commitRowCount(nextVal) {
   if (isSyncingFromStorage) return;
   rowCount = sanitizeRowCount(nextVal);
@@ -1093,6 +1035,10 @@ if (rowCountInput) {
   });
 }
 
+if (loadOnlineBtn) {
+  loadOnlineBtn.addEventListener('click', loadOnlineDataForActiveTab);
+}
+
 if (outsideShiftToggle) {
   outsideShiftToggle.addEventListener('change', async () => {
     allowOutsideShift = outsideShiftToggle.checked;
@@ -1113,7 +1059,7 @@ if (toggleBtn) {
     if (isStartingPlayback) return;
     if (!isMacroRunning && (!loadedSequence || loadedSequence.length === 0)) return;
 
-    if (rowCountInput) {
+    if (rowCountInput && !loadedMacroIsOnlineTemp) {
       rowCount = sanitizeRowCount(rowCountInput.value);
       syncRowCountStepper();
     }
@@ -1159,11 +1105,13 @@ if (toggleBtn) {
         return;
       }
 
+      let onlineFetchFailed = false;
       if (onlineDbAdminMode && loadedMacroIsOnlineTemp && typeof syncOnlineDbOperatorUpdateToStorage === 'function') {
         const prePlayRes = await syncOnlineDbOperatorUpdateToStorage(preCheckOp, {
           forcePrePlay: true,
           timeoutMs: 3200
         });
+        onlineFetchFailed = !(prePlayRes && prePlayRes.ok);
         if (prePlayRes && prePlayRes.ok && prePlayRes.updated && prePlayRes.savedMacro && Array.isArray(prePlayRes.savedMacro.sequence)) {
           loadedSequence = prePlayRes.savedMacro.sequence;
           loadedFileName = prePlayRes.savedMacro.fileName || loadedFileName;
@@ -1175,16 +1123,7 @@ if (toggleBtn) {
         }
       }
 
-      const latest = await chrome.storage.local.get([
-        'selectedCellsByPreset',
-        'selectedCellIndices',
-        'activePreset',
-        'headerMeta',
-        'randomMode',
-        'randomRange',
-        'typingSpeedMs',
-        'rowCount'
-      ]);
+      const latest = await chrome.storage.local.get(['activePreset']);
 
       const cells = groupSequenceIntoCells(loadedSequence);
       const latestPreset = (latest.activePreset && PRESET_SHORT_LABELS[latest.activePreset])
@@ -1204,55 +1143,27 @@ if (toggleBtn) {
         return;
       }
 
-      const latestByPreset = (latest.selectedCellsByPreset && typeof latest.selectedCellsByPreset === 'object')
-        ? latest.selectedCellsByPreset
-        : selectedCellsByPreset;
-      // Pengisian di luar jam aktif selalu memakai nilai asli dari file
-      const useOutsideShift = allowOutsideShift;
-      const latestMode = useOutsideShift ? 'off' : (latest.randomMode || randomMode);
-      const latestRange = latestMode === 'off'
-        ? 0
-        : sanitizeRandomRange(latest.randomRange ?? randomRange, false);
-      const latestMeta = Array.isArray(latest.headerMeta) ? latest.headerMeta : headerMeta;
-      const activeSpeedMs = FIXED_TYPING_SPEED_MS;
-      const activeRowCount = sanitizeRowCount(rowCountInput ? rowCountInput.value : (latest.rowCount ?? rowCount));
+      const activeRowCount = getEffectiveRowCount();
+      const rowValues = cells.map(cell => cell.rawValue);
+      const rowsPayload = Array.from({ length: activeRowCount }, () => rowValues);
+      const onlineAge = loadedMacroIsOnlineTemp ? describeOnlineDataAge(loadedOnlineUpdatedAt) : null;
+      await chrome.storage.local.set({ rowCount, typingSpeedMs: FIXED_TYPING_SPEED_MS });
 
-      const resolvedSelected = resolveSelectedForPreset(
-        latestByPreset,
-        latest.selectedCellIndices ?? selectedCellIndices,
-        fileOp
-      );
-      const activeIndices = resolvedSelected.filter(idx => idx >= 0 && idx < cells.length);
-
-      await chrome.storage.local.set({
-        rowCount: activeRowCount,
-        typingSpeedMs: activeSpeedMs
-      });
-
-      const rowsPayload = [];
-      for (let r = 0; r < activeRowCount; r++) {
-        const evaluated = evaluateCellsWithMode(cells, latestMode, activeIndices, latestMeta, latestRange);
-        rowsPayload.push(evaluated.map(item => item.value));
-      }
-
-      const sequenceToRun = buildPlaybackSequence(loadedSequence, latestMode, activeIndices, latestMeta, activeSpeedMs, latestRange);
       const sourceLabel = `${loadedFileName || PRESET_SHORT_LABELS[fileOp]} (${cells.length} data)`;
 
       const dispatchRes = await safeSendTabMessage(tab.id, {
         action: "START_MACRO",
         rows: rowsPayload,
         rowCount: activeRowCount,
-        allowOutsideShift: useOutsideShift,
-        speedMs: activeSpeedMs,
-        randomMode: latestMode,
-        randomRange: latestRange,
+        allowOutsideShift,
         activePreset: fileOp,
         fileName: loadedFileName,
         sourceLabel,
         expectedCellCount: cells.length,
         isOnlineDbTemp: Boolean(loadedMacroIsOnlineTemp),
-        selectedIndices: activeIndices,
-        sequence: sequenceToRun
+        onlineData: onlineAge
+          ? { ageText: onlineAge.text, isStale: onlineAge.isStale, fetchFailed: onlineFetchFailed }
+          : null
       }, tab.url);
 
       if (!dispatchRes) {

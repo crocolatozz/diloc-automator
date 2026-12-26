@@ -480,7 +480,7 @@
             '<button type="button" class="nt-card" data-open-url="options.html">' +
               '<span class="nt-card-tag">EXTENSION PAGE</span>' +
               '<span class="nt-card-title">Halaman Options &amp; Preset</span>' +
-              '<span class="nt-card-desc">Tinjau tabel parameter, atur centang Randomize, dan Export JSON.</span>' +
+              '<span class="nt-card-desc">Tinjau tabel parameter dan Export JSON.</span>' +
             '</button>' +
           '</div>' +
         '</main>' +

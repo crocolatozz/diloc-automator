@@ -782,8 +782,10 @@ function scanTargetExecutionPlan(rowsPayload, startLoc) {
         continue;
       }
 
+      let cellValue = rowValues[absColIdx];
       if (!isDirectIndexMapping) {
         if (valCursor >= rowValues.length) break;
+        cellValue = rowValues[valCursor];
         valCursor += 1;
       }
 
@@ -797,6 +799,8 @@ function scanTargetExecutionPlan(rowsPayload, startLoc) {
         }
         continue;
       }
+
+      if (isBlankValue(cellValue)) continue;
 
       fillableActiveCount += 1;
       if (paramNumber > maxParamNumber) {
@@ -922,48 +926,12 @@ function formatLogsheetRowStatusLabel(plan) {
   return `baris #${plan.startRowNumber}`;
 }
 
-function formatRandomizerSummary(request) {
-  const mode = String((request && request.randomMode) || 'off').toLowerCase();
-  const range = Math.max(1, parseInt(request && request.randomRange, 10) || 1);
-
-  if (mode === 'off') {
-    return { text: 'Off', title: 'Off' };
-  }
-  if (mode === 'all') {
-    const txt = `All (±${range})`;
-    return { text: txt, title: txt };
-  }
-  if (mode === 'selected') {
-    const indices = Array.isArray(request && request.selectedIndices)
-      ? request.selectedIndices
-          .map(i => Number(i) + 1)
-          .filter(n => Number.isInteger(n) && n >= 1)
-          .sort((a, b) => a - b)
-      : [];
-    if (indices.length === 0) {
-      return { text: `Selected (±${range}): 0 kolom`, title: `Selected (±${range}): 0 kolom` };
-    }
-    const fullList = indices.map(n => `#${n}`).join(', ');
-    const shown = indices.slice(0, 5).map(n => `#${n}`).join(', ');
-    const extra = indices.length > 5 ? ` (+${indices.length - 5} lainnya)` : '';
-    return {
-      text: `Selected (±${range}): ${shown}${extra}`,
-      title: `Selected (±${range}): ${fullList}`
-    };
-  }
-  return { text: 'Off', title: 'Off' };
-}
-
 async function autoResetSettingsAfterExecution() {
   try {
-    const current = await chrome.storage.local.get(['onlineDbAdminMode', 'savedMacro']);
-    const isTempSession = Boolean(
-      (current && current.onlineDbAdminMode === true) ||
-      (current && current.savedMacro && current.savedMacro.isOnlineDbTemp === true)
-    );
+    const current = await chrome.storage.local.get(['savedMacro']);
+    const isTempSession = Boolean(current && current.savedMacro && current.savedMacro.isOnlineDbTemp === true);
 
     const nextSettings = {
-      randomMode: 'off',
       typingSpeedMs: 400,
       rowCount: 1,
       allowOutsideShift: false
@@ -971,7 +939,6 @@ async function autoResetSettingsAfterExecution() {
 
     if (isTempSession) {
       nextSettings.onlineDbAdminMode = false;
-      nextSettings.selectedCellIndices = [];
     }
 
     await chrome.storage.local.set(nextSettings);
@@ -1440,7 +1407,7 @@ function openPhase3WarningModal(title, message, iconName = 'warn') {
   });
 }
 
-function renderPhase1Confirm(session, plan, sourceDisplayLabel, randSummary) {
+function renderPhase1Confirm(session, plan, sourceDisplayLabel, onlineData = null) {
   return new Promise((resolve) => {
     const isOverwrite = plan.filledCount >= 1;
     const isCursorMode = plan.mode === 'cursor';
@@ -1461,6 +1428,26 @@ function renderPhase1Confirm(session, plan, sourceDisplayLabel, randSummary) {
       ? `<div class="pmr-modal-special">
           ${createInlineSvgMarkup(MODAL_SVG.shieldAlert, 14)}
           <span>Info: <strong>${plan.specialStatusCount} sel</strong> berstatus khusus (${escapeTextForHtml(specialSample)}) pada ${escapeTextForHtml(rowLabel)} dilewati otomatis.</span>
+        </div>`
+      : '';
+
+    const onlineTimeRowHtml = onlineData
+      ? `<div class="pmr-modal-row">
+              <span class="pmr-modal-label">Waktu Data</span>
+              <span class="pmr-modal-value">${escapeTextForHtml(onlineData.ageText)}</span>
+            </div>`
+      : '';
+    const onlineWarnings = [];
+    if (onlineData && onlineData.fetchFailed) {
+      onlineWarnings.push('Gagal mengambil data terbaru, memakai data yang sudah termuat.');
+    }
+    if (onlineData && onlineData.isStale) {
+      onlineWarnings.push('Data mungkin bukan untuk jam ini. Cek sinkronisasi DILOC Editor di HP.');
+    }
+    const onlineNoteHtml = onlineWarnings.length > 0
+      ? `<div id="pmr-online-note" class="pmr-modal-status is-warn">
+          ${createInlineSvgMarkup(MODAL_SVG.clock, 16)}
+          <span>${escapeTextForHtml(onlineWarnings.join(' '))}</span>
         </div>`
       : '';
 
@@ -1502,15 +1489,13 @@ function renderPhase1Confirm(session, plan, sourceDisplayLabel, randSummary) {
               <span class="pmr-modal-label">Sumber Data</span>
               <span class="pmr-modal-value">${escapeTextForHtml(sourceDisplayLabel)}</span>
             </div>
-            <div class="pmr-modal-row">
-              <span class="pmr-modal-label">Randomizer</span>
-              <span class="pmr-modal-value" title="${escapeTextForHtml(randSummary.title)}">${escapeTextForHtml(randSummary.text)}</span>
-            </div>
+            ${onlineTimeRowHtml}
           </div>
           <div class="pmr-modal-status ${isOverwrite ? 'is-overwrite' : 'is-ok'}">
             ${statusSvg}
             <span>${statusMessageHtml}</span>
           </div>
+          ${onlineNoteHtml}
           ${outsideShiftNoteHtml}
           ${specialNoteHtml}
         </div>
@@ -1595,13 +1580,14 @@ function renderPhase2Progress(session, initialTimeLabel, totalRowsPlanned, onCan
 }
 
 // Contoh: "jam 07:00 kolom #3, #12; jam 08:00 kolom #3"
-function formatMismatchedCells(cells) {
+function formatCellsByTime(cells, limit = Infinity) {
   const byTime = new Map();
-  for (const cell of cells) {
+  for (const cell of cells.slice(0, limit)) {
     if (!byTime.has(cell.time)) byTime.set(cell.time, []);
     byTime.get(cell.time).push(`#${cell.column}`);
   }
-  return Array.from(byTime, ([time, columns]) => `jam ${time} kolom ${columns.join(', ')}`).join('; ');
+  const text = Array.from(byTime, ([time, columns]) => `jam ${time} kolom ${columns.join(', ')}`).join('; ');
+  return cells.length > limit ? `${text}, +${cells.length - limit} lainnya` : text;
 }
 
 function renderPhase3Summary(session, summary) {
@@ -1640,7 +1626,15 @@ function renderPhase3Summary(session, summary) {
     const mismatchNoteHtml = mismatchedCells.length > 0
       ? `<div id="pmr-mismatch-note" class="pmr-modal-status is-error">
           ${createInlineSvgMarkup(MODAL_SVG.warn, 16)}
-          <span><strong>${mismatchedCells.length} dropdown tidak terisi</strong> karena pilihannya tidak ada di web: ${escapeTextForHtml(formatMismatchedCells(mismatchedCells))}. Isi manual.</span>
+          <span><strong>${mismatchedCells.length} dropdown tidak terisi</strong> karena pilihannya tidak ada di web: ${escapeTextForHtml(formatCellsByTime(mismatchedCells))}. Isi manual.</span>
+        </div>`
+      : '';
+
+    const emptySourceCells = summary.emptySourceCells || [];
+    const emptyNoteHtml = emptySourceCells.length > 0
+      ? `<div id="pmr-empty-note" class="pmr-modal-status is-warn">
+          ${createInlineSvgMarkup(MODAL_SVG.info, 16)}
+          <span><strong>${emptySourceCells.length} sel dilewati</strong> karena datanya kosong: ${escapeTextForHtml(formatCellsByTime(emptySourceCells, 15))}. Isi lama di DILOC tidak diubah.</span>
         </div>`
       : '';
 
@@ -1669,6 +1663,7 @@ function renderPhase3Summary(session, summary) {
             <span>${escapeTextForHtml(detailMessage)}</span>
           </div>
           ${mismatchNoteHtml}
+          ${emptyNoteHtml}
         </div>
         <div class="pmr-modal-actions">
           <button type="button" id="pmr-btn-close" class="pmr-modal-btn ${isAbortedOrWarn ? 'pmr-btn-amber' : 'pmr-btn-green'}">
@@ -1851,7 +1846,7 @@ async function executeStartMacro(request) {
     syncRunningState(false);
     await openPhase3WarningModal(
       'Tidak Ada Sel Aktif',
-      'Tidak ditemukan sel aktif yang dapat diisi dari posisi mulai.',
+      'Tidak ditemukan sel aktif yang dapat diisi dari posisi mulai, atau datanya kosong.',
       'warn'
     );
     return;
@@ -1859,9 +1854,8 @@ async function executeStartMacro(request) {
 
   const session = createModalHostSession();
   const sourceDisplayLabel = resolveSourceDisplayLabel(request, rowsPayload);
-  const randSummary = formatRandomizerSummary(request);
 
-  const confirmed = await renderPhase1Confirm(session, plan, sourceDisplayLabel, randSummary);
+  const confirmed = await renderPhase1Confirm(session, plan, sourceDisplayLabel, request.onlineData || null);
   if (!confirmed) {
     session.destroy();
     syncRunningState(false);
@@ -1900,8 +1894,6 @@ async function executeStartMacro(request) {
 
   const speedMs = 400;
   const runMeta = {
-    randomMode: request.randomMode || 'off',
-    selectedSet: Array.isArray(request.selectedIndices) ? new Set(request.selectedIndices) : null,
     totalPlannedFillable: Math.max(1, plan.fillableActiveCount)
   };
   await runMultiRowMacro(rowsPayload, startLoc, speedMs, runMeta, session);
@@ -1967,6 +1959,10 @@ function selectLiveValidOptionByOrder(selectEl, order) {
   return true;
 }
 
+function isBlankValue(value) {
+  return String(value ?? '').trim() === '';
+}
+
 function setNativeValue(el, value) {
   if (!el) return false;
   if (el.tagName === 'SELECT') {
@@ -1984,8 +1980,7 @@ function setNativeValue(el, value) {
       el.value = match.value;
       return true;
     }
-    // Data kosong memang tidak punya nilai untuk dipilih, bukan ketidakcocokan
-    return needle === '';
+    return false;
   }
 
   const proto = el.tagName === 'TEXTAREA'
@@ -2031,7 +2026,6 @@ async function runMultiRowMacro(rowsPayload, startLoc, speedMs, runMeta = {}, se
   activeSleepController = sleepController;
 
   const totalRows = Math.min(4, rowsPayload.length);
-  const selectedColSet = runMeta.selectedSet instanceof Set ? runMeta.selectedSet : null;
   const totalPlannedFillable = Math.max(1, Number(runMeta.totalPlannedFillable) || 1);
 
   let currentRow = startLoc.row || null;
@@ -2043,6 +2037,7 @@ async function runMultiRowMacro(rowsPayload, startLoc, speedMs, runMeta = {}, se
   let filledCellsCount = 0;
   let skippedCellsCount = 0;
   const mismatchedCells = [];
+  const emptySourceCells = [];
   let lastRowNeedsAutosaveSync = false;
   let abortedByUser = false;
   let abortReason = '';
@@ -2141,8 +2136,8 @@ async function runMultiRowMacro(rowsPayload, startLoc, speedMs, runMeta = {}, se
           sequentialCursor += 1;
         }
 
-        const isColSelected = selectedColSet ? selectedColSet.has(absColIdx) : false;
-        if (runMeta.randomMode === 'selected' && selectedColSet && !isColSelected && cellValue === undefined) {
+        if (isBlankValue(cellValue)) {
+          emptySourceCells.push({ time: cleanRowJam, column: absColIdx + 1 });
           continue;
         }
 
@@ -2216,7 +2211,7 @@ async function runMultiRowMacro(rowsPayload, startLoc, speedMs, runMeta = {}, se
     activeAbortCallback = null;
   }
 
-  // Auto-reset hanya 3 pengaturan (randomMode, typingSpeedMs, rowCount) + state ONLINE DB jika semua baris yang diminta terisi tanpa batal/rem/dropdown gagal
+  // Auto-reset pengaturan eksekusi + state ONLINE DB jika semua baris yang diminta terisi tanpa batal/rem/dropdown gagal
   const isFullSuccess = !abortedByUser && !stoppedByBrake && filledRowsCount >= totalRows && mismatchedCells.length === 0;
   try {
     if (isFullSuccess) {
@@ -2238,7 +2233,8 @@ async function runMultiRowMacro(rowsPayload, startLoc, speedMs, runMeta = {}, se
       requestedRowsCount: totalRows,
       filledCellsCount,
       skippedCellsCount,
-      mismatchedCells
+      mismatchedCells,
+      emptySourceCells
     });
   }
 }

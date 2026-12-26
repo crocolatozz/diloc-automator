@@ -383,14 +383,10 @@ function handleSelectedFile(file) {
     try {
       const rawData = JSON.parse(event.target.result);
       const result = await persistImportedMacroFile(file.name, rawData);
-      const restoredCount = Array.isArray(result.selectedCellIndices) ? result.selectedCellIndices.length : 0;
-      const presetNote = result.isNativePreset && restoredCount > 0
-        ? ` + ${restoredCount} centang`
-        : '';
       setImportStatus(
         'checkCircle',
         'icon-emerald',
-        `${file.name} dimuat (${result.totalCells} data${presetNote}). Menutup jendela...`,
+        `${file.name} dimuat (${result.totalCells} data). Menutup jendela...`,
         'ok'
       );
       setTimeout(() => {
@@ -423,7 +419,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   try {
     const data = await chrome.storage.local.get(['onlineDbAdminMode', 'savedMacro', 'activePreset', 'macroRunning']);
     isMacroRunning = Boolean(data && data.macroRunning);
-    if (data && data.onlineDbAdminMode === true) {
+    // Tombol "Load File" di popup selalu membuka mode upload file
+    const forceFileMode = new URLSearchParams(window.location.search).get('mode') === 'file';
+    if (data && data.onlineDbAdminMode === true && !forceFileMode) {
       const preOp = (data.savedMacro && data.savedMacro.isOnlineDbTemp && data.savedMacro.onlineDbOperator)
         ? data.savedMacro.onlineDbOperator
         : ((data.activePreset && ONLINE_OPERATOR_KEYS.includes(data.activePreset)) ? data.activePreset : '');

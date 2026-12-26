@@ -386,9 +386,6 @@ function groupSequenceIntoCells(sequence) {
     const rawValue = isDropdownArrow ? encodeDropdownArrowToken(arrowStepIndex) : typedRaw;
     const displayValue = isDropdownArrow ? `Dropdown #${arrowStepIndex}` : typedRaw;
     const isNumeric = !isDropdownArrow && isValidNumericString(rawValue);
-    const numVal = isNumeric ? parseFloat(rawValue) : NaN;
-    const isPureZero = isNumeric && (numVal === 0);
-    const isRandomizable = isNumeric && !isPureZero;
 
     cells.push({
       index: cells.length,
@@ -397,8 +394,6 @@ function groupSequenceIntoCells(sequence) {
       isDropdownArrow,
       arrowStepIndex,
       isNumeric,
-      isPureZero,
-      isRandomizable,
       steps,
       navStep: navStep || null
     });
@@ -726,29 +721,7 @@ async function persistImportedMacroFile(fileName, rawData, options = {}) {
     throw err;
   }
 
-  const existing = await chrome.storage.local.get([
-    'selectedCellsByPreset',
-    'selectedCellIndices',
-    'activePreset',
-    'macrosByPreset',
-    'randomRange',
-    'onlineDbAdminMode'
-  ]);
-
-  const existingByPreset = (existing.selectedCellsByPreset && typeof existing.selectedCellsByPreset === 'object')
-    ? { ...existing.selectedCellsByPreset }
-    : {};
-
-  if (
-    !isOnlineDbTemp &&
-    Object.keys(existingByPreset).length === 0 &&
-    Array.isArray(existing.selectedCellIndices) &&
-    existing.selectedCellIndices.length > 0 &&
-    existing.activePreset &&
-    PRESET_SHORT_LABELS[existing.activePreset]
-  ) {
-    existingByPreset[existing.activePreset] = existing.selectedCellIndices.slice();
-  }
+  const existing = await chrome.storage.local.get(['macrosByPreset']);
 
   const existingMacrosByPreset = (existing.macrosByPreset && typeof existing.macrosByPreset === 'object')
     ? { ...existing.macrosByPreset }
@@ -762,7 +735,7 @@ async function persistImportedMacroFile(fileName, rawData, options = {}) {
     }
   }
 
-  const preserveSessionSelection = Boolean(options && options.preserveSessionSelection);
+  const keepRunningState = Boolean(options && options.keepRunningState);
   const onlineUpdatedAt = (options && typeof options.onlineUpdatedAt === 'string') ? options.onlineUpdatedAt.trim() : '';
   const onlineSyncFingerprint = (options && typeof options.onlineSyncFingerprint === 'string') ? options.onlineSyncFingerprint : '';
 
@@ -783,120 +756,23 @@ async function persistImportedMacroFile(fileName, rawData, options = {}) {
     existingMacrosByPreset[matchedOp] = macroRecord;
   }
 
-  let restoredForPreset;
-  if (isOnlineDbTemp) {
-    if (Array.isArray(existingByPreset[matchedOp])) {
-      restoredForPreset = existingByPreset[matchedOp].filter(idx => {
-        if (idx < 0 || idx >= totalCells) return false;
-        const metaAllowed = typeof isMetaRandomizableAllowed === 'function'
-          ? isMetaRandomizableAllowed(resolvedMeta[idx] || null)
-          : true;
-        return Boolean(cells[idx] && cells[idx].isRandomizable && metaAllowed);
-      });
-    } else if (preserveSessionSelection && existing.activePreset === matchedOp && Array.isArray(existing.selectedCellIndices)) {
-      restoredForPreset = existing.selectedCellIndices.filter(idx => {
-        if (idx < 0 || idx >= totalCells) return false;
-        const metaAllowed = typeof isMetaRandomizableAllowed === 'function'
-          ? isMetaRandomizableAllowed(resolvedMeta[idx] || null)
-          : true;
-        return Boolean(cells[idx] && cells[idx].isRandomizable && metaAllowed);
-      });
-    } else if (isNativePreset) {
-      const checkedIndices = [];
-      rawData.cells.forEach((item, arrayIdx) => {
-        const idx = (item && typeof item.index === 'number' && Number.isInteger(item.index))
-          ? item.index
-          : arrayIdx;
-        const meta = resolvedMeta[idx] || null;
-        const metaAllowed = typeof isMetaRandomizableAllowed === 'function'
-          ? isMetaRandomizableAllowed(meta)
-          : true;
-        if (
-          idx >= 0 &&
-          idx < totalCells &&
-          item &&
-          item.checked === true &&
-          cells[idx] &&
-          cells[idx].isRandomizable &&
-          metaAllowed &&
-          !checkedIndices.includes(idx)
-        ) {
-          checkedIndices.push(idx);
-        }
-      });
-      checkedIndices.sort((a, b) => a - b);
-      restoredForPreset = checkedIndices;
-    } else {
-      restoredForPreset = [];
-    }
-  } else if (isNativePreset) {
-    const checkedIndices = [];
-    rawData.cells.forEach((item, arrayIdx) => {
-      const idx = (item && typeof item.index === 'number' && Number.isInteger(item.index))
-        ? item.index
-        : arrayIdx;
-      const meta = resolvedMeta[idx] || null;
-      const metaAllowed = typeof isMetaRandomizableAllowed === 'function'
-        ? isMetaRandomizableAllowed(meta)
-        : true;
-      if (
-        idx >= 0 &&
-        idx < totalCells &&
-        item &&
-        item.checked === true &&
-        cells[idx] &&
-        cells[idx].isRandomizable &&
-        metaAllowed &&
-        !checkedIndices.includes(idx)
-      ) {
-        checkedIndices.push(idx);
-      }
-    });
-    checkedIndices.sort((a, b) => a - b);
-    existingByPreset[matchedOp] = checkedIndices;
-    restoredForPreset = checkedIndices;
-  } else {
-    restoredForPreset = Array.isArray(existingByPreset[matchedOp])
-      ? existingByPreset[matchedOp].filter(idx => {
-        if (idx < 0 || idx >= totalCells) return false;
-        const metaAllowed = typeof isMetaRandomizableAllowed === 'function'
-          ? isMetaRandomizableAllowed(resolvedMeta[idx] || null)
-          : true;
-        return Boolean(cells[idx] && cells[idx].isRandomizable && metaAllowed);
-      })
-      : [];
-  }
-
   const storagePayload = {
     savedMacro: macroRecord,
     activePreset: matchedOp,
     headerMeta: resolvedMeta,
-    selectedCellIndices: restoredForPreset,
     operatorStandardCounts: standardCounts
   };
 
-  if (!preserveSessionSelection) {
+  if (!keepRunningState) {
     storagePayload.macroRunning = false;
   }
 
   if (!isOnlineDbTemp) {
     storagePayload.macrosByPreset = existingMacrosByPreset;
-    storagePayload.selectedCellsByPreset = existingByPreset;
   }
 
-  if (isOnlineDbTemp) {
-    storagePayload.onlineDbAdminMode = true;
-  }
-
-  if (!isOnlineDbTemp && isNativePreset) {
-    storagePayload.randomMode = restoredForPreset.length > 0 ? 'selected' : 'off';
-    if (restoredForPreset.length > 0) {
-      const curRange = parseInt(existing.randomRange, 10);
-      if (curRange !== 1 && curRange !== 2 && curRange !== 3) {
-        storagePayload.randomRange = 1;
-      }
-    }
-  }
+  // File biasa menutup sesi ONLINE DB supaya tidak ikut terhapus oleh reset sesi sementara
+  storagePayload.onlineDbAdminMode = isOnlineDbTemp;
 
   await chrome.storage.local.set(storagePayload);
   try {
