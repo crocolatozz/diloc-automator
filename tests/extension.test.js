@@ -57,7 +57,7 @@ const SHIFT_ROWS = [
 ];
 
 // online: dokumen Firestore tiruan. onlineAtPlay: dokumen saat Play ditekan (null = koneksi putus).
-async function run({ rows = SHIFT_ROWS, values = VALUES, click, onPadding, override, rowCount = 1, online, onlineAtPlay = online, pageUrl = PAGE_URL, title = 'Op. Lap 1', inspect }) {
+async function run({ rows = SHIFT_ROWS, values = VALUES, click, onPadding, override, rowCount = 1, online, onlineAtPlay = online, pageUrl = PAGE_URL, title = 'Op. Lap 1', again, inspect }) {
   let currentDoc = online;
   const ctx = await chromium.launchPersistentContext('', {
     channel: 'chromium',
@@ -122,7 +122,7 @@ async function run({ rows = SHIFT_ROWS, values = VALUES, click, onPadding, overr
     }
     const popupText = await popup.locator('.popup-shell').innerText();
     if (process.env.SHOT) await popup.locator('.popup-shell').screenshot({ path: `${process.env.SHOT}-popup.png` });
-    if (inspect) return await inspect({ ctx, page, id, popup, popupText });
+    if (inspect) return await inspect({ setDoc: doc => { currentDoc = doc; }, ctx, page, id, popup, popupText });
     currentDoc = onlineAtPlay;
     if (override) await popup.locator('#outsideShiftToggle').check();
     await popup.locator('#toggleBtn').click({ timeout: 8000 });
@@ -137,6 +137,15 @@ async function run({ rows = SHIFT_ROWS, values = VALUES, click, onPadding, overr
       await page.locator('#pmr-btn-close').waitFor({ timeout: 30000 });
       last = await card.innerText();
       if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-final.png` });
+    }
+    if (again) {
+      await page.locator('#pmr-btn-close').click();
+      currentDoc = again.doc;
+      await page.bringToFront();
+      if (again.click) await page.locator(`[id="${again.click}"]`).click();
+      await popup.locator('#toggleBtn').click({ timeout: 8000 });
+      await page.locator('#pmr-btn-confirm').click();
+      await page.locator('#pmr-btn-close').waitFor({ timeout: 30000 });
     }
     const cells = await page.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll('tbody tr'), tr => [
       tr.cells[4].textContent.slice(0, 2),
@@ -266,11 +275,18 @@ describe('nilai harus masuk ke kolom yang benar', { concurrency: 3 }, () => {
 describe('ambil dari DILOC Editor', { concurrency: 3 }, () => {
   const openRow = [rowHtml('13:00'), rowHtml('14:00')];
 
-  test('data segar terisi 1 baris saja lalu sesi ditutup', async () => {
-    const r = await run({ rows: openRow, rowCount: 3, online: editorDoc(VALUES, { exportedAt: minutesAgo(10), updatedAt: '05/12/26 13:05' }) });
-    assert.deepEqual([r.cells['13'], r.cells['14']], [FULL, '']);
-    assert.match(r.last, /4 sel \(1 dari 1 baris\)/);
-    assert.equal(r.storage.savedMacro, undefined);
+  test('data terisi ke beberapa baris dan tetap termuat', async () => {
+    const r = await run({ rows: openRow, rowCount: 2, online: editorDoc(VALUES, { exportedAt: minutesAgo(10), updatedAt: '05/12/26 13:05' }) });
+    assert.deepEqual([r.cells['13'], r.cells['14']], [FULL, FULL]);
+    assert.match(r.last, /8 sel \(2 dari 2 baris\)/);
+    assert.equal(r.storage.savedMacro.isOnlineDbTemp, true);
+    assert.equal(r.storage.onlineDbAdminMode, true);
+    assert.equal(r.storage.rowCount, 1);
+  });
+  test('Play kedua tanpa memuat ulang memakai data terbaru', async () => {
+    const newer = ['60.1', '60.2', '60.3', '60.4'];
+    const r = await run({ rows: openRow, online: editorDoc(VALUES), again: { doc: editorDoc(newer), click: '14_0' } });
+    assert.deepEqual([r.cells['13'], r.cells['14']], [FULL, newer.join()]);
   });
   test('data lama tidak diperingatkan', async () => {
     const r = await run({ rows: openRow, online: editorDoc(VALUES, { exportedAt: minutesAgo(3000) }) });
@@ -285,12 +301,33 @@ describe('ambil dari DILOC Editor', { concurrency: 3 }, () => {
       onlineAtPlay: editorDoc(newer, { exportedAt: minutesAgo(1) })
     });
     assert.equal(r.cells['13'], newer.join());
-    assert.doesNotMatch(r.first, /Gagal mengambil/);
   });
-  test('gagal mengambil versi terbaru saat Play diperingatkan', async () => {
-    const r = await run({ rows: openRow, online: editorDoc(VALUES, { exportedAt: minutesAgo(5) }), onlineAtPlay: null });
-    assert.match(r.first, /Gagal mengambil data terbaru/);
-    assert.equal(r.cells['13'], FULL);
+  test('Play kedua tanpa klik sel lanjut ke baris kosong berikutnya', async () => {
+    const newer = ['60.1', '60.2', '60.3', '60.4'];
+    const r = await run({ rows: openRow, online: editorDoc(VALUES), again: { doc: editorDoc(newer) } });
+    assert.deepEqual([r.cells['13'], r.cells['14']], [FULL, newer.join()]);
+  });
+  const playRejected = (doc, { afterExit = false } = {}) => run({
+    rows: openRow,
+    online: editorDoc(VALUES),
+    inspect: async ({ page, popup, setDoc }) => {
+      if (afterExit) await popup.evaluate(() => chrome.storage.local.set({ onlineDbAdminMode: false }));
+      setDoc(doc);
+      await popup.locator('#toggleBtn').click();
+      await popup.locator('#popupAlert:visible').waitFor({ timeout: 12000 });
+      assert.equal(await page.locator('#pmr-confirm-modal-host').count(), 0);
+      assert.equal(await page.locator('.data-cell input').evaluateAll(els => els.map(el => el.value).join('')), '');
+      return popup.locator('#popupAlert').innerText();
+    }
+  });
+  test('gagal mengambil versi terbaru saat Play: tidak mengisi', async () => {
+    assert.match(await playRejected(null), /Gagal mengambil data terbaru/);
+  });
+  test('gagal mengambil setelah keluar dari mode online: tidak mengisi', async () => {
+    assert.match(await playRejected(null, { afterExit: true }), /Gagal mengambil data terbaru/);
+  });
+  test('data di Editor sudah di-reset saat Play: tidak mengisi', async () => {
+    assert.match(await playRejected(editorDoc(['', '', '', ''])), /sudah kosong/);
   });
   test('sel kosong tidak menghapus isi DILOC dan dilaporkan', async () => {
     const r = await run({

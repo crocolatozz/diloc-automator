@@ -2,6 +2,16 @@
 
 Semua perubahan penting pada proyek **DILOC Automator** (sebelumnya *PMR Web Runner*) dicatat dalam file ini.
 
+## [2.6.0] - 2026-12-27
+
+### Changed
+- **Data DILOC Editor 1-4 Baris (`popup.js`):** Kunci 1 baris dilepas. Data yang sama diisi ke semua baris yang diminta.
+- **Data Tetap Termuat (`content.js`):** Sesi DILOC Editor tidak lagi dihapus setelah pengisian selesai. Jumlah baris dan opsi "Di Luar Jam Aktif" tetap di-reset.
+- **Wajib Data Terbaru (`popup.js`, `firestore-sync.js`):** Setiap Play mengambil data sekali di awal. Jika gagal atau data di Editor sudah kosong, pengisian dibatalkan, tidak lagi memakai data lama.
+
+### Fixed
+- **Play Berikutnya Menimpa Baris Lama (`content.js`):** Setelah pengisian selesai, Play tanpa klik sel mulai dari baris kosong berikutnya. Sebelumnya mulai dari sel terakhir yang baru diisi.
+
 ## [2.5.1] - 2026-12-26
 
 ### Fixed

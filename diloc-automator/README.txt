@@ -1,5 +1,5 @@
 ====================================================
-DILOC AUTOMATOR v2.5.1 — BROWSER EXTENSION
+DILOC AUTOMATOR v2.6.0 — BROWSER EXTENSION
 ====================================================
 
 Cara Install / Update (Load Unpacked):
@@ -9,6 +9,12 @@ Cara Install / Update (Load Unpacked):
    - Edge  : edge://extensions
 3. Aktifkan toggle "Developer mode" (Mode pengembang) di pojok kanan atas.
 4. Klik tombol "Load unpacked" (Muat yang belum dibuka kemasannya) dan pilih folder hasil ekstrak (atau klik ikon Reload jika menimpa folder lama).
+
+Pembaruan v2.6.0:
+- Data DILOC Editor bisa diisi ke 1-4 baris sekaligus.
+- Data tetap termuat setelah pengisian selesai, tidak perlu diambil ulang manual.
+- Setiap Play mengambil data terbaru dulu. Jika gagal, tidak ada yang diisi.
+- Play berikutnya tanpa klik sel mulai dari baris kosong, tidak menimpa sel terakhir.
 
 Pembaruan v2.5.1:
 - Opsi "Luar Jam Aktif" di Popup berganti nama menjadi "Di Luar Jam Aktif".

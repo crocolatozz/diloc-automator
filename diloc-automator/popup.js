@@ -319,11 +319,6 @@ function updatePlayButtonTooltip(hasFile, fileOp, webOp) {
   setElementTooltip(playBtnWrap, '');
 }
 
-// Satu data ONLINE DB = pembacaan untuk satu jam, jadi tidak boleh disalin ke beberapa baris
-function getEffectiveRowCount() {
-  return loadedMacroIsOnlineTemp ? 1 : rowCount;
-}
-
 function syncOnlineLoadButton() {
   if (!loadOnlineBtn) return;
   loadOnlineBtn.disabled = isMacroRunning || isLoadingOnlineData;
@@ -334,15 +329,13 @@ function syncOnlineLoadButton() {
 
 function syncRowCountStepper() {
   if (rowCountInput) {
-    rowCountInput.value = String(getEffectiveRowCount());
-    rowCountInput.disabled = loadedMacroIsOnlineTemp;
-    rowCountInput.title = loadedMacroIsOnlineTemp ? 'Data DILOC Editor hanya untuk 1 baris (1 jam)' : '';
+    rowCountInput.value = String(rowCount);
   }
   if (rowDecBtn) {
-    rowDecBtn.disabled = loadedMacroIsOnlineTemp || rowCount <= 1;
+    rowDecBtn.disabled = rowCount <= 1;
   }
   if (rowIncBtn) {
-    rowIncBtn.disabled = loadedMacroIsOnlineTemp || rowCount >= 4;
+    rowIncBtn.disabled = rowCount >= 4;
   }
 }
 
@@ -1063,7 +1056,7 @@ if (toggleBtn) {
     if (isStartingPlayback) return;
     if (!isMacroRunning && (!loadedSequence || loadedSequence.length === 0)) return;
 
-    if (rowCountInput && !loadedMacroIsOnlineTemp) {
+    if (rowCountInput) {
       rowCount = sanitizeRowCount(rowCountInput.value);
       syncRowCountStepper();
     }
@@ -1104,22 +1097,27 @@ if (toggleBtn) {
         return;
       }
 
-      let onlineFetchFailed = false;
-      if (onlineDbAdminMode && loadedMacroIsOnlineTemp && typeof syncOnlineDbOperatorUpdateToStorage === 'function') {
-        const prePlayRes = await syncOnlineDbOperatorUpdateToStorage(preCheckOp, {
-          forcePrePlay: true,
-          timeoutMs: 3200
-        });
-        onlineFetchFailed = !(prePlayRes && prePlayRes.ok);
-        if (prePlayRes && prePlayRes.ok && prePlayRes.updated && prePlayRes.savedMacro && Array.isArray(prePlayRes.savedMacro.sequence)) {
-          loadedSequence = prePlayRes.savedMacro.sequence;
-          loadedFileName = prePlayRes.savedMacro.fileName || loadedFileName;
-          loadedOnlineUpdatedAt = prePlayRes.savedMacro.onlineUpdatedAt || loadedOnlineUpdatedAt;
-          if (Array.isArray(prePlayRes.headerMeta) && prePlayRes.headerMeta.length > 0) {
-            headerMeta = prePlayRes.headerMeta;
-          }
+      // Data online tetap termuat setelah eksekusi, jadi wajib diambil ulang supaya angka lama tidak ikut terisi
+      if (loadedMacroIsOnlineTemp) {
+        const fresh = await syncOnlineDbOperatorUpdateToStorage(preCheckOp, { forcePrePlay: true, timeoutMs: 8000 });
+        if (!fresh || !fresh.ok || !fresh.savedMacro) {
           updateUIState();
+          const isEmptyDoc = Boolean(fresh && fresh.entry && !fresh.entry.networkError && !fresh.entry.hasData);
+          showPopupInlineAlert(
+            isEmptyDoc
+              ? `Data ${PRESET_SHORT_LABELS[preCheckOp]} di DILOC Editor sudah kosong. Tidak ada yang diisi.`
+              : 'Gagal mengambil data terbaru dari DILOC Editor. Tidak ada yang diisi, cek koneksi lalu Play lagi.',
+            'error'
+          );
+          return;
         }
+        loadedSequence = fresh.savedMacro.sequence;
+        loadedFileName = fresh.savedMacro.fileName || loadedFileName;
+        loadedOnlineUpdatedAt = fresh.savedMacro.onlineUpdatedAt || loadedOnlineUpdatedAt;
+        if (Array.isArray(fresh.headerMeta) && fresh.headerMeta.length > 0) {
+          headerMeta = fresh.headerMeta;
+        }
+        updateUIState();
       }
 
       const latest = await chrome.storage.local.get(['activePreset']);
@@ -1137,7 +1135,7 @@ if (toggleBtn) {
         return;
       }
 
-      const activeRowCount = getEffectiveRowCount();
+      const activeRowCount = rowCount;
       const rowValues = cells.map(cell => cell.rawValue);
       const rowsPayload = Array.from({ length: activeRowCount }, () => rowValues);
       await chrome.storage.local.set({ rowCount, typingSpeedMs: FIXED_TYPING_SPEED_MS });
@@ -1152,8 +1150,7 @@ if (toggleBtn) {
         activePreset: fileOp,
         fileName: loadedFileName,
         sourceLabel,
-        expectedCellCount: cells.length,
-        onlineFetchFailed
+        expectedCellCount: cells.length
       }, tab.url);
 
       if (!dispatchRes) {

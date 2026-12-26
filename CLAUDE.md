@@ -13,7 +13,8 @@ DILOC Editor (HP, repo `diloc-editor`) → Firestore `diloc_admin_mode/oplap_1..
 ## Aturan yang tidak boleh dilanggar
 - Nilai yang diisi harus sama dengan sumbernya. Jangan menambah fitur yang mengarang, mengacak, atau menebak nilai.
 - Sel yang gagal, kosong, atau tidak cocok dilaporkan ke pengguna, tidak dihitung terisi.
-- Sel terkunci dan "Jam belum tiba" tidak pernah diisi. Data Editor hanya untuk 1 baris.
+- Sel terkunci dan "Jam belum tiba" tidak pernah diisi.
+- Data Editor boleh diisi ke 1-4 baris (keputusan pemilik proyek) dan tetap termuat setelah eksekusi. Setiap Play wajib berhasil mengambil versi terbaru sekali di awal; jika gagal, jangan mengisi apa pun.
 - Format dokumen Editor (`exportedAt`, `cells[].value/type`) dipakai bersama. Perubahan harus dicek di kedua repo.
 - Tidak ada peringatan umur data atau angka lama: nilai antar jam wajar sama, jadi pemilik proyek memutuskan fitur itu dihapus.
 

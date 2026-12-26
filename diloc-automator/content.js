@@ -921,24 +921,11 @@ function formatLogsheetRowStatusLabel(plan) {
 
 async function autoResetSettingsAfterExecution() {
   try {
-    const current = await chrome.storage.local.get(['savedMacro']);
-    const isTempSession = Boolean(current && current.savedMacro && current.savedMacro.isOnlineDbTemp === true);
-
-    const nextSettings = {
+    await chrome.storage.local.set({
       typingSpeedMs: 400,
       rowCount: 1,
       allowOutsideShift: false
-    };
-
-    if (isTempSession) {
-      nextSettings.onlineDbAdminMode = false;
-    }
-
-    await chrome.storage.local.set(nextSettings);
-
-    if (isTempSession) {
-      await chrome.storage.local.remove(['savedMacro', 'activePreset', 'headerMeta', 'onlineDbAdminMode']);
-    }
+    });
   } catch (e) {}
 }
 
@@ -1400,7 +1387,7 @@ function openPhase3WarningModal(title, message, iconName = 'warn') {
   });
 }
 
-function renderPhase1Confirm(session, plan, sourceDisplayLabel, onlineFetchFailed = false) {
+function renderPhase1Confirm(session, plan, sourceDisplayLabel) {
   return new Promise((resolve) => {
     const isOverwrite = plan.filledCount >= 1;
     const isCursorMode = plan.mode === 'cursor';
@@ -1421,13 +1408,6 @@ function renderPhase1Confirm(session, plan, sourceDisplayLabel, onlineFetchFaile
       ? `<div class="pmr-modal-special">
           ${createInlineSvgMarkup(MODAL_SVG.shieldAlert, 14)}
           <span>Info: <strong>${plan.specialStatusCount} sel</strong> berstatus khusus (${escapeTextForHtml(specialSample)}) pada ${escapeTextForHtml(rowLabel)} dilewati otomatis.</span>
-        </div>`
-      : '';
-
-    const onlineNoteHtml = onlineFetchFailed
-      ? `<div id="pmr-online-note" class="pmr-modal-status is-warn">
-          ${createInlineSvgMarkup(MODAL_SVG.warn, 16)}
-          <span>Gagal mengambil data terbaru, memakai data yang sudah termuat.</span>
         </div>`
       : '';
 
@@ -1474,7 +1454,6 @@ function renderPhase1Confirm(session, plan, sourceDisplayLabel, onlineFetchFaile
             ${statusSvg}
             <span>${statusMessageHtml}</span>
           </div>
-          ${onlineNoteHtml}
           ${outsideShiftNoteHtml}
           ${specialNoteHtml}
         </div>
@@ -1853,7 +1832,7 @@ async function executeStartMacro(request) {
   const session = createModalHostSession();
   const sourceDisplayLabel = resolveSourceDisplayLabel(request, rowsPayload);
 
-  const confirmed = await renderPhase1Confirm(session, plan, sourceDisplayLabel, Boolean(request.onlineFetchFailed));
+  const confirmed = await renderPhase1Confirm(session, plan, sourceDisplayLabel);
   if (!confirmed) {
     session.destroy();
     syncRunningState(false);
@@ -2230,10 +2209,12 @@ async function runMultiRowMacro(rowsPayload, startLoc, speedMs, runMeta = {}, se
     activeAbortCallback = null;
   }
 
-  // Auto-reset pengaturan eksekusi + state ONLINE DB jika semua baris yang diminta terisi tanpa batal/rem/dropdown gagal
+  // Auto-reset pengaturan eksekusi (data tetap termuat) jika semua baris yang diminta terisi tanpa batal/rem/dropdown gagal
   const isFullSuccess = !abortedByUser && !stoppedByBrake && filledRowsCount >= totalRows && mismatchedCells.length === 0 && changedCells.length === 0;
   try {
     if (isFullSuccess) {
+      // Play berikutnya mencari baris kosong, bukan menimpa sel terakhir yang baru diisi
+      lastFocusedParamCell = null;
       await autoResetSettingsAfterExecution();
     }
   } finally {

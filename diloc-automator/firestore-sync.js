@@ -902,7 +902,7 @@ async function syncOnlineDbOperatorUpdateToStorage(opKey = '', options = {}) {
   }
 
   const saved = current && current.savedMacro;
-  if (!current || current.onlineDbAdminMode !== true || !saved || saved.isOnlineDbTemp !== true) {
+  if (!current || (!forcePrePlay && current.onlineDbAdminMode !== true) || !saved || saved.isOnlineDbTemp !== true) {
     return { ok: false, skipped: true, updated: false, reason: 'inactive' };
   }
 
@@ -943,7 +943,7 @@ async function syncOnlineDbOperatorUpdateToStorage(opKey = '', options = {}) {
   }
 
   const latestSaved = latestCheck && latestCheck.savedMacro;
-  if (!latestCheck || latestCheck.onlineDbAdminMode !== true || !latestSaved || latestSaved.isOnlineDbTemp !== true) {
+  if (!latestCheck || (!forcePrePlay && latestCheck.onlineDbAdminMode !== true) || !latestSaved || latestSaved.isOnlineDbTemp !== true) {
     return { ok: false, skipped: true, updated: false, reason: 'cancelled' };
   }
 
