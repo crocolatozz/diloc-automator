@@ -900,6 +900,30 @@
       transition: border-color 0.25s ease, color 0.25s ease;
     }
 
+    .outside-shift-row {
+      flex-wrap: wrap;
+      cursor: pointer;
+    }
+
+    .outside-shift-row input {
+      width: 15px;
+      height: 15px;
+      margin: 0;
+      accent-color: #d97706;
+      cursor: pointer;
+    }
+
+    .outside-shift-hint {
+      flex: 1 0 100%;
+      font-size: 10.5px;
+      line-height: 1.4;
+      color: var(--text-secondary);
+    }
+
+    .outside-shift-hint[hidden] {
+      display: none;
+    }
+
     /* Custom In-DOM Confirm Modal */
     .confirm-modal-backdrop {
       position: fixed;
@@ -1021,7 +1045,7 @@
       <div class="popup-brand">
         <span data-icon="robotRed" data-icon-size="18"></span>
         <h4>DILOC Automator</h4>
-        <span class="popup-ver-badge">v2.3.1</span>
+        <span class="popup-ver-badge">v2.4.0</span>
       </div>
       <button
         id="themeToggleBtn"
@@ -1083,6 +1107,15 @@
         <button type="button" id="rowIncBtn" class="stepper-btn" aria-label="Tambah jumlah baris">+</button>
       </div>
     </div>
+
+    <label class="stepper-row outside-shift-row" for="outsideShiftToggle">
+      <span class="stepper-label">
+        <span data-icon="clock" data-icon-class="icon-orange" data-icon-size="13"></span>
+        <span>Luar Jam Aktif</span>
+      </span>
+      <input type="checkbox" id="outsideShiftToggle" aria-describedby="outsideShiftHint">
+      <span id="outsideShiftHint" class="outside-shift-hint" hidden>Aktifkan juga izinnya di web DILOC, lalu klik sel awal. Nilai asli dipakai (tanpa Randomize).</span>
+    </label>
 
     <div id="popupAlert" class="inline-alert" role="alert" hidden></div>
 

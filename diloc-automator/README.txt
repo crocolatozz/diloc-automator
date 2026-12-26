@@ -1,5 +1,5 @@
 ====================================================
-DILOC AUTOMATOR v2.3.1 — BROWSER EXTENSION
+DILOC AUTOMATOR v2.4.0 — BROWSER EXTENSION
 ====================================================
 
 Cara Install / Update (Load Unpacked):
@@ -9,6 +9,9 @@ Cara Install / Update (Load Unpacked):
    - Edge  : edge://extensions
 3. Aktifkan toggle "Developer mode" (Mode pengembang) di pojok kanan atas.
 4. Klik tombol "Load unpacked" (Muat yang belum dibuka kemasannya) dan pilih folder hasil ekstrak (atau klik ikon Reload jika menimpa folder lama).
+
+Pembaruan v2.4.0:
+- Menambahkan opsi "Luar Jam Aktif" di Popup untuk mengisi baris di luar shift yang sudah diizinkan web DILOC. Klik sel awal, nyalakan opsi, lalu Play. Memakai nilai asli tanpa Randomize dan mati otomatis setelah pengisian sukses.
 
 Pembaruan v2.3.1 (Bug Fix & UX Polish):
 - Menambahkan tombol Exit cepat beraksen merah lembut di pojok kiri atas dalam kotak selector ONLINE DB (`import.html`, `import.js`) untuk langsung keluar ke mode upload `.pmr / .json` tanpa menghapus preset centang pengguna dan tanpa tombol refresh manual.

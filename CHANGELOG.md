@@ -2,6 +2,11 @@
 
 Semua perubahan penting pada proyek **DILOC Automator** (sebelumnya *PMR Web Runner*) dicatat dalam file ini.
 
+## [2.4.0] - 2026-12-26
+
+### Added
+- **Opsi "Luar Jam Aktif" (`popup.html`, `popup.js`, `content.js`, `randomizer.js`):** Melewati pengaman `row-outside-shift` / `cell-outside-shift` untuk satu eksekusi. Titik mulai harus diklik pengguna, modal konfirmasi menampilkan jam di luar shift, nilai asli dipakai tanpa Randomize, dan opsi mati otomatis setelah pengisian sukses. Sel `disabled`/`readonly`, `cell-locked`, `permission-locked`, dan `Jam belum tiba` tetap diblokir.
+
 ## [Workbench v1.4.0 + Firestore adminDocMap Patch] - 2026-12-14
 
 ### Changed

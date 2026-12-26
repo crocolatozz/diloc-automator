@@ -13,6 +13,7 @@ let randomMode = "off";
 let randomRange = 1;
 let typingSpeedMs = FIXED_TYPING_SPEED_MS;
 let rowCount = 1;
+let allowOutsideShift = false;
 let selectedCellIndices = [];
 let selectedCellsByPreset = {};
 let activePreset = "";
@@ -48,6 +49,8 @@ const randRangeButtons = document.querySelectorAll('[data-rand-range]');
 const rowDecBtn = document.getElementById('rowDecBtn');
 const rowIncBtn = document.getElementById('rowIncBtn');
 const rowCountInput = document.getElementById('rowCountInput');
+const outsideShiftToggle = document.getElementById('outsideShiftToggle');
+const outsideShiftHint = document.getElementById('outsideShiftHint');
 const themeToggleBtn = document.getElementById('themeToggleBtn');
 const clearConfirmModal = document.getElementById('clearConfirmModal');
 const clearConfirmFileName = document.getElementById('clearConfirmFileName');
@@ -361,9 +364,15 @@ function syncRowCountStepper() {
   }
 }
 
+function syncOutsideShiftToggle() {
+  if (outsideShiftToggle) outsideShiftToggle.checked = allowOutsideShift;
+  if (outsideShiftHint) outsideShiftHint.hidden = !allowOutsideShift;
+}
+
 function updateUIState() {
   syncRandomRangePills();
   syncRowCountStepper();
+  syncOutsideShiftToggle();
 
   const webOp = getEffectiveWebOperator();
 
@@ -728,6 +737,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     rowCount = sanitizeRowCount(data.rowCount);
+    allowOutsideShift = data.allowOutsideShift === true;
     if (data.rowCount !== undefined && Number(data.rowCount) > 4) {
       migrationPayload.rowCount = rowCount;
     }
@@ -861,6 +871,10 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     }
     if (changes.rowCount) {
       rowCount = sanitizeRowCount(changes.rowCount.newValue);
+      dirty = true;
+    }
+    if (changes.allowOutsideShift) {
+      allowOutsideShift = changes.allowOutsideShift.newValue === true;
       dirty = true;
     }
     if (changes.activePreset) {
@@ -1079,6 +1093,14 @@ if (rowCountInput) {
   });
 }
 
+if (outsideShiftToggle) {
+  outsideShiftToggle.addEventListener('change', async () => {
+    allowOutsideShift = outsideShiftToggle.checked;
+    syncOutsideShiftToggle();
+    await chrome.storage.local.set({ allowOutsideShift });
+  });
+}
+
 if (openSettingsBtn) {
   openSettingsBtn.addEventListener('click', () => {
     chrome.tabs.create({ url: chrome.runtime.getURL('options.html') });
@@ -1185,7 +1207,9 @@ if (toggleBtn) {
       const latestByPreset = (latest.selectedCellsByPreset && typeof latest.selectedCellsByPreset === 'object')
         ? latest.selectedCellsByPreset
         : selectedCellsByPreset;
-      const latestMode = latest.randomMode || randomMode;
+      // Pengisian di luar jam aktif selalu memakai nilai asli dari file
+      const useOutsideShift = allowOutsideShift;
+      const latestMode = useOutsideShift ? 'off' : (latest.randomMode || randomMode);
       const latestRange = latestMode === 'off'
         ? 0
         : sanitizeRandomRange(latest.randomRange ?? randomRange, false);
@@ -1218,6 +1242,7 @@ if (toggleBtn) {
         action: "START_MACRO",
         rows: rowsPayload,
         rowCount: activeRowCount,
+        allowOutsideShift: useOutsideShift,
         speedMs: activeSpeedMs,
         randomMode: latestMode,
         randomRange: latestRange,

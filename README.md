@@ -1,4 +1,4 @@
-# DILOC Automator (`v2.3.1`)
+# DILOC Automator (`v2.4.0`)
 
 Ekstensi Google Chrome / Microsoft Edge (**Manifest V3**) berbasis **100% Vanilla HTML5, CSS3, dan ES6+ JavaScript** untuk mengotomatiskan pengisian form web **E-Logsheet DILOC** dari file macro **`.pmr`** (PyMacroRecord) maupun **`.json`** (PMR Editor & format native **DILOC Automator**), lengkap dengan sinkronisasi master parameter terpusat **Cloud Firestore** (Read-Only REST API), mode **ONLINE DB** sementara dengan *live sync* otomatis dari koleksi `diloc_admin_mode`, acak digit pintar kontekstual (`±1` s/d `±3`), pemetaan dropdown panah 1-to-1, Export/Import preset JSON, modal progres 3 fase, Web Worker anti-throttle tab background, dan **Smooth Dark Mode**.
 
@@ -9,6 +9,7 @@ Ekstensi Google Chrome / Microsoft Edge (**Manifest V3**) berbasis **100% Vanill
 - **Deteksi Sel Non-Angka Otomatis & Randomize Kontekstual (`randomizer.js`, `options.js`):** Mengunci otomatis sel non-angka (teks, dropdown/select, status, boolean, nilai `0`) berdasarkan metadata `type`/`unit` dari Firestore dan isi sel, serta mengacak digit terakhir secara fisik (`0%–100%`, non-negatif) pada mode `All` atau `Selected`.
 - **Smart Auto-Detect, Kursor Aktif 1-to-1 & Web Worker Anti-Throttle (`content.js`):** Memprioritaskan pengisian dari posisi kursor aktif dengan pemetaan kolom 1-to-1, otomatis mendeteksi baris kosong `.active-shift-time` dan `<select>` `"Select..."`, berjalan stabil pada kecepatan **Normal (`400 ms`)**, serta memakai 1 reusable Web Worker per eksekusi (dengan fallback CSP `setTimeout` otomatis).
 - **Proteksi DOM DILOC Nyata & Auto-Reset Selektif:** Melewati atau menghentikan pengisian secara aman saat menyentuh sel terkunci, baris luar shift (`row-outside-shift`, `Jam belum tiba`) langsung ke modal Fase 3 tanpa macet, serta mereset hanya 3 pengaturan (`randomMode`, `typingSpeedMs`, `rowCount`) saat eksekusi 100% sukses (dan membersihkan sesi sementara **ONLINE DB** tanpa mengubah preset centang pengguna).
+- **Override Luar Jam Aktif (`popup.js`, `content.js`):** Opsi per eksekusi untuk mengisi baris `row-outside-shift` yang sudah dibuka web DILOC, dimulai dari sel yang diklik, memakai nilai asli tanpa Randomize. Sel terkunci dan `Jam belum tiba` tetap diblokir.
 
 ## Struktur Repository
 

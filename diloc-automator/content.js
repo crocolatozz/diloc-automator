@@ -3,6 +3,9 @@ let isModalOpen = false;
 let lastFocusedParamCell = null;
 let lastLockedClickCell = null;
 let lastFilledInput = null;
+// Override "Luar Jam Aktif": hanya aktif selama satu eksekusi START_MACRO.
+let allowOutsideShift = false;
+let lastOutsideShiftClickCtrl = null;
 let activeAbortCallback = null;
 let activeSleepController = null;
 
@@ -161,6 +164,7 @@ function inspectCellLock(inputEl) {
     return {
       locked: true,
       notArrived: false,
+      futureHour: false,
       outsideShift: false,
       permissionLocked: false,
       cellLocked: false,
@@ -178,7 +182,9 @@ function inspectCellLock(inputEl) {
     (td && td.classList.contains('cell-outside-shift')) ||
     inputEl.classList.contains('cell-outside-shift')
   );
-  const notArrived = tdTitle.includes('jam belum tiba') || elTitle.includes('jam belum tiba') || outsideShift;
+  // Override hanya melepas penanda luar shift; jam yang belum tiba tetap diblokir.
+  const futureHour = tdTitle.includes('jam belum tiba') || elTitle.includes('jam belum tiba');
+  const notArrived = futureHour || (outsideShift && !allowOutsideShift);
 
   const permissionLocked = Boolean(
     (td && td.classList.contains('permission-locked')) ||
@@ -195,6 +201,7 @@ function inspectCellLock(inputEl) {
   return {
     locked: notArrived || permissionLocked || cellLocked || isDisabledOrReadOnly,
     notArrived,
+    futureHour,
     outsideShift,
     permissionLocked,
     cellLocked,
@@ -288,6 +295,10 @@ function getAllDataRows() {
 }
 
 function isRowOutsideShift(tr) {
+  return !allowOutsideShift && hasOutsideShiftMarker(tr);
+}
+
+function hasOutsideShiftMarker(tr) {
   if (!tr) return false;
   if (tr.classList && tr.classList.contains('row-outside-shift')) return true;
   const paramTds = getRowParamTds(tr);
@@ -325,6 +336,9 @@ document.addEventListener('pointerdown', (e) => {
   const tr = td ? (td.closest('tbody tr') || td.closest('table tr')) : null;
   const paramTds = tr ? getRowParamTds(tr) : [];
   const isInsideParamTd = Boolean(td && paramTds.includes(td));
+  lastOutsideShiftClickCtrl = (isInsideParamTd && hasOutsideShiftMarker(tr))
+    ? (Array.from(td.querySelectorAll('input, select')).find(isVisibleFormControl) || null)
+    : null;
 
   if (!isInsideParamTd) {
     lastLockedClickCell = null;
@@ -359,6 +373,7 @@ document.addEventListener('focusin', (e) => {
   if (info && isEditableElement(target) && !inspectCellLock(target).locked) {
     lastFocusedParamCell = target;
     lastLockedClickCell = null;
+    lastOutsideShiftClickCtrl = null;
   }
 }, true);
 
@@ -481,7 +496,8 @@ function getControlDisplayValue(el) {
 
 function findFirstOpenEmptyRow(rows) {
   for (const tr of rows) {
-    if (isRowOutsideShift(tr) || isRowNonNormalStatus(tr)) continue;
+    // Baris luar shift tidak pernah dipilih otomatis, harus diklik pengguna
+    if (hasOutsideShiftMarker(tr) || isRowNonNormalStatus(tr)) continue;
     const inputs = getRowDataCellInputs(tr);
     if (inputs.length === 0) continue;
 
@@ -517,30 +533,54 @@ function findAutoDetectStartLocation() {
 
   return {
     title: "Tidak Ada Baris Kosong",
-    error: "Semua baris shift aktif sudah terisi atau jam logsheet belum tiba.",
+    error: "Semua baris shift aktif sudah terisi atau jam logsheet belum tiba. Untuk mengisi di luar jam aktif, nyalakan \"Luar Jam Aktif\" di popup lalu klik sel awalnya.",
     icon: "clock"
   };
 }
 
+function describeLockedStart(rowTime, lock) {
+  const phrase = formatBarisJamPhrase(rowTime);
+  if (lock.futureHour) {
+    return { title: "Jam Logsheet Belum Tiba", error: `Sel pada ${phrase} belum tiba — pengisian dibatalkan aman.`, icon: 'clock' };
+  }
+  if (lock.outsideShift && !allowOutsideShift) {
+    return {
+      title: "Di Luar Jam Aktif",
+      error: `Sel pada ${phrase} di luar jam aktif. Jika DILOC mengizinkan, nyalakan "Luar Jam Aktif" di popup lalu Play lagi.`,
+      icon: 'clock'
+    };
+  }
+  if (lock.outsideShift) {
+    return {
+      title: "Masih Dikunci DILOC",
+      error: `Sel pada ${phrase} masih dikunci oleh web DILOC. Aktifkan dulu izin pengisian di luar jam aktif pada web.`,
+      icon: 'warn'
+    };
+  }
+  return { title: "Sel Target Terkunci", error: `Sel pada ${phrase} terkunci — klik sel yang terbuka untuk memulai.`, icon: 'warn' };
+}
+
 function resolveStartLocation() {
-  if (lastLockedClickCell && document.body && document.body.contains(lastLockedClickCell)) {
+  const overrideCtrl = allowOutsideShift && lastOutsideShiftClickCtrl && getControlRowInfo(lastOutsideShiftClickCtrl)
+    ? lastOutsideShiftClickCtrl
+    : null;
+
+  if (!overrideCtrl && lastLockedClickCell && document.body && document.body.contains(lastLockedClickCell)) {
     const row = lastLockedClickCell.closest('tr');
     const rowTime = getRowTimeLabel(row);
     const title = String(lastLockedClickCell.getAttribute('title') || '').toLowerCase();
-    const isFuture = title.includes('jam belum tiba') || isRowOutsideShift(row) || lastLockedClickCell.classList.contains('cell-outside-shift');
-    const msg = isFuture
-      ? `Sel pada ${formatBarisJamPhrase(rowTime)} belum tiba — pengisian dibatalkan aman.`
-      : `Sel pada ${formatBarisJamPhrase(rowTime)} terkunci — klik sel yang terbuka untuk memulai.`;
-    lastLockedClickCell = null;
-    return {
-      title: isFuture ? "Jam Logsheet Belum Tiba" : "Sel Target Terkunci",
-      error: msg,
-      icon: isFuture ? 'clock' : 'warn'
+    const lock = {
+      futureHour: title.includes('jam belum tiba'),
+      outsideShift: hasOutsideShiftMarker(row) || lastLockedClickCell.classList.contains('cell-outside-shift')
     };
+    lastLockedClickCell = null;
+    return describeLockedStart(rowTime, lock);
   }
 
   let candidate = null;
-  if (document.activeElement && !isModalDomNode(document.activeElement) && getControlRowInfo(document.activeElement)) {
+  if (overrideCtrl) {
+    candidate = overrideCtrl;
+  } else if (document.activeElement && !isModalDomNode(document.activeElement) && getControlRowInfo(document.activeElement)) {
     candidate = document.activeElement;
   } else if (lastFocusedParamCell && document.body && document.body.contains(lastFocusedParamCell) && getControlRowInfo(lastFocusedParamCell)) {
     candidate = lastFocusedParamCell;
@@ -552,15 +592,7 @@ function resolveStartLocation() {
     const lock = inspectCellLock(candidate);
     const info = getControlRowInfo(candidate);
     if (lock.locked) {
-      const rowTime = info ? getRowTimeLabel(info.row) : '';
-      const msg = lock.notArrived
-        ? `Sel pada ${formatBarisJamPhrase(rowTime)} belum tiba — pengisian dibatalkan aman.`
-        : `Sel pada ${formatBarisJamPhrase(rowTime)} terkunci — tidak bisa diisi.`;
-      return {
-        title: lock.notArrived ? "Jam Logsheet Belum Tiba" : "Sel Target Terkunci",
-        error: msg,
-        icon: lock.notArrived ? 'clock' : 'warn'
-      };
+      return describeLockedStart(info ? getRowTimeLabel(info.row) : '', lock);
     }
 
     if (info && isRowNonNormalStatus(info.row)) {
@@ -689,6 +721,7 @@ function scanTargetExecutionPlan(rowsPayload, startLoc) {
       fillableActiveCount: 0,
       filledCount: 0,
       filledSamples: [],
+      outsideShiftTimes: [],
       specialStatusCount: 0,
       specialStatusSamples: []
     };
@@ -705,6 +738,7 @@ function scanTargetExecutionPlan(rowsPayload, startLoc) {
   let lastPlannedRowNumber = startRowNumber;
   let lastPlannedTimeLabel = startTimeLabel;
   let maxParamNumber = startColNumber;
+  const outsideShiftTimes = [];
 
   for (let r = 0; r < totalRows; r++) {
     while (r > 0 && currentRow && isRowNonNormalStatus(currentRow) && !isRowOutsideShift(currentRow)) {
@@ -784,6 +818,9 @@ function scanTargetExecutionPlan(rowsPayload, startLoc) {
       lastPlannedRowNumber = rowIdxInTable >= 0 ? rowIdxInTable + 1 : (startRowNumber + r);
       const tLabel = getRowTimeLabel(currentRow);
       if (tLabel) lastPlannedTimeLabel = tLabel;
+      if (hasOutsideShiftMarker(currentRow)) {
+        outsideShiftTimes.push(cleanTimeText(tLabel) || `#${lastPlannedRowNumber}`);
+      }
     }
 
     if (hitHardBrake) break;
@@ -804,6 +841,7 @@ function scanTargetExecutionPlan(rowsPayload, startLoc) {
     fillableActiveCount,
     filledCount,
     filledSamples,
+    outsideShiftTimes,
     specialStatusCount,
     specialStatusSamples
   };
@@ -927,7 +965,8 @@ async function autoResetSettingsAfterExecution() {
     const nextSettings = {
       randomMode: 'off',
       typingSpeedMs: 400,
-      rowCount: 1
+      rowCount: 1,
+      allowOutsideShift: false
     };
 
     if (isTempSession) {
@@ -1425,6 +1464,13 @@ function renderPhase1Confirm(session, plan, sourceDisplayLabel, randSummary) {
         </div>`
       : '';
 
+    const outsideShiftNoteHtml = plan.outsideShiftTimes.length > 0
+      ? `<div id="pmr-outside-shift-note" class="pmr-modal-status is-warn">
+          ${createInlineSvgMarkup(MODAL_SVG.clock, 16)}
+          <span><strong>Di luar jam aktif:</strong> jam ${escapeTextForHtml(plan.outsideShiftTimes.join(', '))}. Pastikan jam dan nilainya sesuai pembacaan aktual.</span>
+        </div>`
+      : '';
+
     const statusSvg = isOverwrite
       ? createInlineSvgMarkup(MODAL_SVG.warn, 16)
       : createInlineSvgMarkup(MODAL_SVG.checkCircle, 16);
@@ -1465,6 +1511,7 @@ function renderPhase1Confirm(session, plan, sourceDisplayLabel, randSummary) {
             ${statusSvg}
             <span>${statusMessageHtml}</span>
           </div>
+          ${outsideShiftNoteHtml}
           ${specialNoteHtml}
         </div>
         <div class="pmr-modal-actions">
@@ -1566,7 +1613,7 @@ function renderPhase3Summary(session, summary) {
     if (summary.aborted) {
       detailMessage = summary.abortReason || 'Proses pengisian dihentikan sebelum seluruh target selesai.';
     } else if (summary.stoppedByBrake) {
-      const reason = summary.blockedNotArrived ? 'jam belum tiba' : 'sel terkunci';
+      const reason = summary.blockedNotArrived ? 'di luar jam aktif / belum tiba' : 'sel terkunci';
       detailMessage = summary.blockedTime
         ? `Berhenti aman saat mencapai ${formatBarisJamPhrase(summary.blockedTime)} (${reason}).`
         : `Berhenti aman pada sel yang terkunci / belum tiba.`;
@@ -1734,6 +1781,16 @@ function resolveSourceDisplayLabel(request, rowsPayload) {
 
 async function handleStartMacro(request) {
   if (isRunning || isModalOpen) return;
+
+  allowOutsideShift = request.allowOutsideShift === true;
+  try {
+    await executeStartMacro(request);
+  } finally {
+    allowOutsideShift = false;
+  }
+}
+
+async function executeStartMacro(request) {
 
   await migrateSpeedStorageIfNeeded();
 

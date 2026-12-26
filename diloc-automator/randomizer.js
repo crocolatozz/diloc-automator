@@ -259,6 +259,7 @@ const UNIFIED_STORAGE_KEYS = [
   'randomRange',
   'typingSpeedMs',
   'rowCount',
+  'allowOutsideShift',
   'macroRunning',
   'onlineDbAdminMode',
   'optionsTheme'
