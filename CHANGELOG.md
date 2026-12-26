@@ -17,6 +17,8 @@ Semua perubahan penting pada proyek **DILOC Automator** (sebelumnya *PMR Web Run
 - **Dokumentasi:** `CLAUDE.md` menggantikan `AI_RULES.md`. Sisa template AI Studio (`metadata.json`, `.env.example`) dihapus.
 
 ### Fixed
+- **Nilai Geser Kolom (`content.js`):** Pengisian ditolak jika jumlah data tidak pas dengan kolom baris tujuan, termasuk data DILOC Editor dan baris ke-2 dst. Sebelumnya nilai bisa masuk ke parameter sebelahnya.
+- **Nilai Diubah Web (`content.js`):** Sel yang dikosongkan atau diubah DILOC setelah diisi dilaporkan dan tidak dihitung berhasil.
 - **Sel Kosong (`content.js`):** Dilewati dan dilaporkan, tidak lagi menghapus isi sel DILOC.
 - **Tanggal DILOC Editor (`firestore-sync.js`):** `DD/MM/YY HH:mm` tidak lagi terbaca sebagai `MM/DD`, dan `exportedAt` diutamakan.
 - **File Biasa Ikut Terhapus (`parser.js`, `content.js`):** Memuat file biasa sekarang menutup sesi ONLINE DB.

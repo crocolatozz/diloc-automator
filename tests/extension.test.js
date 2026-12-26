@@ -30,18 +30,19 @@ function editorDoc(values, fields = {}) {
 }
 
 function rowHtml(time, o = {}) {
-  const cells = VALUES.map((_, i) => {
+  const cells = Array.from({ length: o.columns || VALUES.length }, (_, i) => {
     const id = `${time.slice(0, 2)}_${i}`;
     const prefill = o.prefill ? `value="${o.prefill}"` : '';
     const control = o.selectAt === i
       ? `<select id="${id}"><option value="">Select...</option>${STATUS_OPTIONS.map(v => `<option>${v}</option>`).join('')}</select>`
-      : `<input id="${id}" ${prefill} ${o.disabled ? 'disabled' : ''}>`;
-    return `<td style="padding:12px" class="data-cell ${o.outside ? 'cell-outside-shift' : ''} ${o.permission ? 'permission-locked' : ''}" ${o.future ? 'title="Jam belum tiba"' : ''}>${control}</td>`;
+      : `<input id="${id}" ${prefill} ${o.disabled ? 'disabled' : ''} ${o.rejectAt === i ? 'data-reject' : ''}>`;
+    return `<td style="padding:12px" class="data-cell ${o.outside ? 'cell-outside-shift' : ''} ${o.permission ? 'permission-locked' : ''}" ${o.future ? 'title="Jam belum tiba"' : ''}>${o.noControlAt === i ? '-' : control}</td>`;
   }).join('');
   return `<tr class="data-row ${o.outside ? 'row-outside-shift' : ''}"><td class="col-waktu ${o.outside ? '' : 'active-shift-time'}">${time}</td>${cells}</tr>`;
 }
 
-const pageHtml = rows => `<!DOCTYPE html><h5>E-LOGSHEET FIELD - Op. Lap 1</h5><table data-pmr-sandbox="true"><tbody>${rows.join('')}</tbody></table>`;
+const pageHtml = rows => `<!DOCTYPE html><h5>E-LOGSHEET FIELD - Op. Lap 1</h5><table data-pmr-sandbox="true"><tbody>${rows.join('')}</tbody></table>
+<script>document.addEventListener('change', e => { if (e.target.dataset.reject !== undefined) setTimeout(() => { e.target.value = '1'; }, 300); });</script>`;
 
 const SHIFT_ROWS = [
   rowHtml('05:00', { outside: true }),
@@ -231,6 +232,31 @@ describe('dropdown dan jumlah baris', { concurrency: 3 }, () => {
     assert.match(r.last, /Pengisian Logsheet Selesai/);
     assert.match(r.last, /8 sel \(2 dari 2 baris\)/);
     assert.equal(r.storage.rowCount, 1);
+  });
+});
+
+describe('nilai harus masuk ke kolom yang benar', { concurrency: 3 }, () => {
+  test('data Editor ditolak jika kolom web lebih banyak', async () => {
+    const r = await run({ rows: [rowHtml('13:00', { columns: 5 })], online: editorDoc(VALUES) });
+    assert.match(r.first, /Jumlah Kolom Tidak Cocok[\s\S]*4 data[\s\S]*5 kolom/);
+    assert.equal(r.cells['13'], '');
+  });
+  test('file ditolak jika baris tujuan kekurangan satu isian', async () => {
+    const r = await run({ rows: [rowHtml('07:00'), rowHtml('08:00', { noControlAt: 1 })], click: '08_0' });
+    assert.match(r.first, /Jumlah Kolom Tidak Cocok[\s\S]*jam 08:00/);
+    assert.equal(r.cells['08'], '');
+  });
+  test('baris berikutnya yang kekurangan isian menghentikan pengisian', async () => {
+    const r = await run({ rows: [rowHtml('07:00'), rowHtml('08:00', { noControlAt: 1 })], rowCount: 2 });
+    assert.deepEqual([r.cells['07'], r.cells['08']], [FULL, '']);
+    assert.match(r.last, /Pengisian Belum Lengkap[\s\S]*jam 08:00[\s\S]*jumlah kolom/);
+  });
+  test('nilai yang dikembalikan web dilaporkan dan tidak dihitung', async () => {
+    const r = await run({ rows: [rowHtml('13:00', { rejectAt: 2 })] });
+    assert.match(r.last, /Pengisian Belum Lengkap/);
+    assert.match(r.last, /1 sel berubah setelah diisi[\s\S]*jam 13:00 kolom #3/);
+    assert.match(r.last, /3 sel \(1 dari 1 baris\)/);
+    assert.ok(r.storage.savedMacro);
   });
 });
 

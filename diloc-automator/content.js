@@ -683,14 +683,7 @@ function validatePageBeforeExecution(request, rowsPayload) {
   const fileColCount = Number(request.expectedCellCount) || (rowsPayload[0] ? rowsPayload[0].length : 0);
   const matchesTableTotal = ctx.tableColCount > 0 && fileColCount === ctx.tableColCount;
   const matchesTargetActive = ctx.activeColCount > 0 && fileColCount === ctx.activeColCount;
-  const allowsPartialOnlineDb = Boolean(
-    request.isOnlineDbTemp &&
-    ctx.tableColCount > 0 &&
-    fileColCount > 0 &&
-    fileColCount <= ctx.tableColCount
-  );
-
-  if (ctx.tableColCount > 0 && fileColCount > 0 && !matchesTableTotal && !matchesTargetActive && !allowsPartialOnlineDb) {
+  if (ctx.tableColCount > 0 && fileColCount > 0 && !matchesTableTotal && !matchesTargetActive) {
     return {
       title: "Jumlah Kolom Tidak Cocok",
       icon: "warn",
@@ -699,6 +692,11 @@ function validatePageBeforeExecution(request, rowsPayload) {
   }
 
   return null;
+}
+
+// Jumlah nilai harus pas dengan kolom baris, kalau tidak nilai bisa masuk ke parameter yang salah.
+function rowFitsValues(tr, rowValues) {
+  return rowValues.length === getRowDataCellInputs(tr).length || rowValues.length === getRowActiveDataControls(tr).length;
 }
 
 function scanTargetExecutionPlan(rowsPayload, startLoc) {
@@ -751,7 +749,7 @@ function scanTargetExecutionPlan(rowsPayload, startLoc) {
     const startAbsCol = (r === 0) ? (startLoc.colIdx || 0) : 0;
 
     if (rowInputs.length === 0 || startAbsCol >= rowInputs.length) break;
-    if (r > 0 && isRowFullyLocked(currentRow)) break;
+    if (r > 0 && (isRowFullyLocked(currentRow) || !rowFitsValues(currentRow, rowValues))) break;
 
     const isDirectIndexMapping = (rowValues.length === rowInputs.length);
     let valCursor = 0;
@@ -1579,9 +1577,10 @@ function formatCellsByTime(cells, limit = Infinity) {
 function renderPhase3Summary(session, summary) {
   return new Promise((resolve) => {
     const mismatchedCells = summary.mismatchedCells || [];
+    const changedCells = summary.changedCells || [];
     const requestedRows = summary.requestedRowsCount || 0;
     const isShortOfRows = summary.filledRowsCount < requestedRows;
-    const isPartial = Boolean(summary.stoppedByBrake || isShortOfRows || mismatchedCells.length > 0);
+    const isPartial = Boolean(summary.stoppedByBrake || isShortOfRows || mismatchedCells.length > 0 || changedCells.length > 0);
     const isAbortedOrWarn = Boolean(summary.aborted || isPartial);
     const titleText = summary.aborted
       ? 'Pengisian Dibatalkan'
@@ -1599,7 +1598,7 @@ function renderPhase3Summary(session, summary) {
     if (summary.aborted) {
       detailMessage = summary.abortReason || 'Proses pengisian dihentikan sebelum seluruh target selesai.';
     } else if (summary.stoppedByBrake) {
-      const reason = summary.blockedNotArrived ? 'di luar jam aktif / belum tiba' : 'sel terkunci';
+      const reason = summary.blockedColumnMismatch ? 'jumlah kolom tidak cocok dengan data' : summary.blockedNotArrived ? 'di luar jam aktif / belum tiba' : 'sel terkunci';
       detailMessage = summary.blockedTime
         ? `Berhenti aman saat mencapai ${formatBarisJamPhrase(summary.blockedTime)} (${reason}).`
         : `Berhenti aman pada sel yang terkunci / belum tiba.`;
@@ -1613,6 +1612,13 @@ function renderPhase3Summary(session, summary) {
       ? `<div id="pmr-mismatch-note" class="pmr-modal-status is-error">
           ${createInlineSvgMarkup(MODAL_SVG.warn, 16)}
           <span><strong>${mismatchedCells.length} dropdown tidak terisi</strong> karena pilihannya tidak ada di web: ${escapeTextForHtml(formatCellsByTime(mismatchedCells))}. Isi manual.</span>
+        </div>`
+      : '';
+
+    const changedNoteHtml = changedCells.length > 0
+      ? `<div id="pmr-changed-note" class="pmr-modal-status is-error">
+          ${createInlineSvgMarkup(MODAL_SVG.warn, 16)}
+          <span><strong>${changedCells.length} sel berubah setelah diisi</strong>, nilainya tidak lagi sama dengan data: ${escapeTextForHtml(formatCellsByTime(changedCells, 15))}. Periksa manual.</span>
         </div>`
       : '';
 
@@ -1649,6 +1655,7 @@ function renderPhase3Summary(session, summary) {
             <span>${escapeTextForHtml(detailMessage)}</span>
           </div>
           ${mismatchNoteHtml}
+          ${changedNoteHtml}
           ${emptyNoteHtml}
         </div>
         <div class="pmr-modal-actions">
@@ -1824,6 +1831,16 @@ async function executeStartMacro(request) {
   if (startLoc.error) {
     syncRunningState(false);
     await openPhase3WarningModal(startLoc.title || 'Tidak Bisa Memulai', startLoc.error, startLoc.icon || 'warn');
+    return;
+  }
+
+  if (startLoc.row && !rowFitsValues(startLoc.row, rowsPayload[0])) {
+    syncRunningState(false);
+    await openPhase3WarningModal(
+      'Jumlah Kolom Tidak Cocok',
+      `Data berisi ${rowsPayload[0].length} nilai, sedangkan ${formatBarisJamPhrase(getRowTimeLabel(startLoc.row))} memiliki ${getRowDataCellInputs(startLoc.row).length} kolom isian. Tidak ada yang diisi.`,
+      'warn'
+    );
     return;
   }
 
@@ -2003,6 +2020,14 @@ function injectCellValueVueReactive(inputEl, rawValue) {
   return true;
 }
 
+// Sel yang nilainya diubah atau dikosongkan web setelah diisi. Beda format angka (50.50 = 50.5) dianggap sama.
+function findChangedCells(writtenCells) {
+  return writtenCells.filter(({ input, value }) => {
+    if (!input.isConnected || input.value === value) return false;
+    return isBlankValue(input.value) || !(Number(input.value.replace(',', '.')) === Number(value));
+  });
+}
+
 async function runMultiRowMacro(rowsPayload, startLoc, speedMs, runMeta = {}, session = null) {
   isRunning = true;
   lastFilledInput = null;
@@ -2019,11 +2044,14 @@ async function runMultiRowMacro(rowsPayload, startLoc, speedMs, runMeta = {}, se
   let stoppedByBrake = false;
   let blockedTime = '';
   let blockedNotArrived = false;
+  let blockedColumnMismatch = false;
   let filledRowsCount = 0;
   let filledCellsCount = 0;
   let skippedCellsCount = 0;
   const mismatchedCells = [];
   const emptySourceCells = [];
+  const writtenCells = [];
+  let changedCells = [];
   let lastRowNeedsAutosaveSync = false;
   let abortedByUser = false;
   let abortReason = '';
@@ -2064,6 +2092,13 @@ async function runMultiRowMacro(rowsPayload, startLoc, speedMs, runMeta = {}, se
         stoppedByBrake = true;
         blockedTime = rowTimeLabel;
         blockedNotArrived = isRowOutsideShift(currentRow) || firstLock.notArrived;
+        break;
+      }
+
+      if (!rowFitsValues(currentRow, rowValues)) {
+        stoppedByBrake = true;
+        blockedTime = rowTimeLabel;
+        blockedColumnMismatch = true;
         break;
       }
 
@@ -2131,6 +2166,7 @@ async function runMultiRowMacro(rowsPayload, startLoc, speedMs, runMeta = {}, se
           mismatchedCells.push({ time: cleanRowJam, column: absColIdx + 1 });
           continue;
         }
+        writtenCells.push({ time: cleanRowJam, column: absColIdx + 1, input: targetInput, value: targetInput.value });
         lastFilledInput = targetInput;
         lastFocusedParamCell = targetInput;
         rowTouchedAnyCell = true;
@@ -2183,8 +2219,10 @@ async function runMultiRowMacro(rowsPayload, startLoc, speedMs, runMeta = {}, se
     if (isRunning && !abortedByUser && lastRowNeedsAutosaveSync) {
       await waitForDilocAutosaveSync(progressRefs);
     }
+    changedCells = findChangedCells(writtenCells);
+    filledCellsCount -= changedCells.length;
 
-    if (progressRefs && !abortedByUser && !stoppedByBrake && mismatchedCells.length === 0 && filledRowsCount >= totalRows) {
+    if (progressRefs && !abortedByUser && !stoppedByBrake && mismatchedCells.length === 0 && changedCells.length === 0 && filledRowsCount >= totalRows) {
       progressRefs.fillEl.style.width = '100%';
       progressRefs.pctEl.textContent = '100%';
     }
@@ -2198,7 +2236,7 @@ async function runMultiRowMacro(rowsPayload, startLoc, speedMs, runMeta = {}, se
   }
 
   // Auto-reset pengaturan eksekusi + state ONLINE DB jika semua baris yang diminta terisi tanpa batal/rem/dropdown gagal
-  const isFullSuccess = !abortedByUser && !stoppedByBrake && filledRowsCount >= totalRows && mismatchedCells.length === 0;
+  const isFullSuccess = !abortedByUser && !stoppedByBrake && filledRowsCount >= totalRows && mismatchedCells.length === 0 && changedCells.length === 0;
   try {
     if (isFullSuccess) {
       await autoResetSettingsAfterExecution();
@@ -2214,12 +2252,14 @@ async function runMultiRowMacro(rowsPayload, startLoc, speedMs, runMeta = {}, se
       stoppedByBrake,
       blockedTime,
       blockedNotArrived,
+      blockedColumnMismatch,
       lastCompletedRowTime,
       filledRowsCount,
       requestedRowsCount: totalRows,
       filledCellsCount,
       skippedCellsCount,
       mismatchedCells,
+      changedCells,
       emptySourceCells
     });
   }

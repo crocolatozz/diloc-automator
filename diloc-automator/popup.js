@@ -1145,7 +1145,6 @@ if (toggleBtn) {
         fileName: loadedFileName,
         sourceLabel,
         expectedCellCount: cells.length,
-        isOnlineDbTemp: Boolean(loadedMacroIsOnlineTemp),
         onlineFetchFailed
       }, tab.url);
 
