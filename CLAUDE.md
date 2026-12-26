@@ -1,6 +1,6 @@
 # DILOC Automator
 
-Ekstensi Chrome MV3 yang mengisi E-Logsheet DILOC (pabrik urea) dari pembacaan operator. Kode ekstensi ada di `diloc-automator/`; root hanya berisi simulator preview, tes, dan dokumentasi.
+Ekstensi Chrome MV3 yang mengisi E-Logsheet DILOC (pabrik urea) dari pembacaan operator. Kode ekstensi ada di `diloc-automator/`; root hanya berisi tes dan dokumentasi. Untuk mencoba langsung, Load unpacked folder itu di Chrome.
 
 ## Alur data
 DILOC Editor (HP, repo `diloc-editor`) → Firestore `diloc_admin_mode/oplap_1..3` → tombol "Ambil dari DILOC Editor" di popup → `content.js` mengisi tabel. File `.pmr`/`.json` adalah cadangan.

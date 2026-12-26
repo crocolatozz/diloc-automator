@@ -15,12 +15,7 @@ Ekstensi Google Chrome / Microsoft Edge (**Manifest V3**) berbasis **100% Vanill
 ## Struktur Repository
 
     /
-    ├── index.html                  # Shell HTML ringan Universal Chrome Extension Workbench v1.4.0
-    ├── workbench.css               # Stylesheet Chrome Native UI, popup popover 300px, DevTools drawer & mini window
-    ├── workbench-simulators.js     # Modul standalone simulator (New Tab, DILOC E-Logsheet, & asset/HTML injector)
-    ├── workbench-app.js            # Engine workbench (multi-tab browser, MV3 Chrome API shim, logger, & dummy injector)
-    ├── server.js                   # Static Express server (port 3000) untuk preview lokal
-    ├── package.json                # Konfigurasi server preview lokal
+    ├── package.json                # Perintah tes
     ├── CLAUDE.md                   # Panduan pengembangan untuk Claude
     ├── CHANGELOG.md                # Catatan riwayat perubahan versi
     ├── README.md                   # Dokumentasi utama proyek
@@ -42,12 +37,6 @@ Ekstensi Google Chrome / Microsoft Edge (**Manifest V3**) berbasis **100% Vanill
         │   ├── icon48.png
         │   └── icon128.png
         └── README.txt
-
-## Live Preview di Workbench
-
-1. Jalankan server preview (`npm run dev`), lalu buka `http://localhost:3000`.
-2. **Universal Chrome Extension Workbench v1.4.0** (`index.html`, `workbench.css`, `workbench-simulators.js`, `workbench-app.js`) mengunci target ke folder `diloc-automator` dan menyediakan browser multi-tab Chrome native (tab terkunci `200px`, New Tab `+`, satu tombol reload terpadu di navbar, Address Bar, Popup Popover `300px` presisi tanpa space kosong di mobile/desktop, DevTools Drawer dengan tombol tutup `×` & `Copy` / `Copy All Log`, injeksi dummy stay-mounted instan, serta Floating Mini Window untuk `import.html`).
-3. Gunakan tab simulator `https://diloc.local/elogsheet/160` (`161` / `162`), tombol **Dummy .pmr**, **Options**, serta **Console Log / Mock Storage Inspector** untuk menguji seluruh alur ekstensi tanpa menyentuh kode inti di `diloc-automator/`.
 
 ## Menjalankan Tes
 

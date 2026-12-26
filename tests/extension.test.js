@@ -29,6 +29,9 @@ function editorDoc(values, fields = {}) {
   };
 }
 
+// content.js menganggap 5 kolom pertama bukan parameter, dan kolom ke-5 berisi jam.
+const LEADING_CELLS = '<td>1</td><td>26/12/2026</td><td>Shift 1</td><td><select><option>Normal</option><option>Shutdown</option></select></td>';
+
 function rowHtml(time, o = {}) {
   const cells = Array.from({ length: o.columns || VALUES.length }, (_, i) => {
     const id = `${time.slice(0, 2)}_${i}`;
@@ -38,10 +41,10 @@ function rowHtml(time, o = {}) {
       : `<input id="${id}" ${prefill} ${o.disabled ? 'disabled' : ''} ${o.rejectAt === i ? 'data-reject' : ''}>`;
     return `<td style="padding:12px" class="data-cell ${o.outside ? 'cell-outside-shift' : ''} ${o.permission ? 'permission-locked' : ''}" ${o.future ? 'title="Jam belum tiba"' : ''}>${o.noControlAt === i ? '-' : control}</td>`;
   }).join('');
-  return `<tr class="data-row ${o.outside ? 'row-outside-shift' : ''}"><td class="col-waktu ${o.outside ? '' : 'active-shift-time'}">${time}</td>${cells}</tr>`;
+  return `<tr class="data-row ${o.outside ? 'row-outside-shift' : ''}">${LEADING_CELLS}<td class="col-waktu ${o.outside ? '' : 'active-shift-time'}">${time}</td>${cells}</tr>`;
 }
 
-const pageHtml = rows => `<!DOCTYPE html><h5>E-LOGSHEET FIELD - Op. Lap 1</h5><table data-pmr-sandbox="true"><tbody>${rows.join('')}</tbody></table>
+const pageHtml = rows => `<!DOCTYPE html><h5>E-LOGSHEET FIELD - Op. Lap 1</h5><table><tbody>${rows.join('')}</tbody></table>
 <script>document.addEventListener('change', e => { if (e.target.dataset.reject !== undefined) setTimeout(() => { e.target.value = '1'; }, 300); });</script>`;
 
 const SHIFT_ROWS = [
@@ -136,8 +139,8 @@ async function run({ rows = SHIFT_ROWS, values = VALUES, click, onPadding, overr
       if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-final.png` });
     }
     const cells = await page.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll('tbody tr'), tr => [
-      tr.cells[0].textContent.slice(0, 2),
-      Array.from(tr.querySelectorAll('input, select'), el => el.value).filter(Boolean).join()
+      tr.cells[4].textContent.slice(0, 2),
+      Array.from(tr.querySelectorAll('.data-cell input, .data-cell select'), el => el.value).filter(Boolean).join()
     ])));
     const storage = await popup.evaluate(() => chrome.storage.local.get(null));
     return { first, last, cells, storage, popupText };

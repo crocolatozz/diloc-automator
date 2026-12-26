@@ -245,15 +245,10 @@ function isLockedDomNode(node) {
 
 function getRowParamTds(tr) {
   if (!tr) return [];
-  const table = tr.closest('table');
-  const isSandboxTable = Boolean(table && table.getAttribute('data-pmr-sandbox') === 'true');
   const tds = Array.from(tr.children).filter(el => el.tagName === 'TD');
 
   if (tds.length === 0) return [];
 
-  if (isSandboxTable) {
-    return tds.filter(td => td.classList.contains('data-cell'));
-  }
   if (tds.length > 5) {
     return tds.slice(5);
   }
@@ -417,11 +412,9 @@ function getCleanNodeTextWithoutSelects(node) {
 
 function getRowTimeLabel(tr) {
   if (!tr) return '';
-  const table = tr.closest('table');
-  const isSandboxTable = Boolean(table && table.getAttribute('data-pmr-sandbox') === 'true');
   const tds = Array.from(tr.children).filter(el => el.tagName === 'TD');
 
-  if (!isSandboxTable && tds.length > 5 && tds[4]) {
+  if (tds.length > 5 && tds[4]) {
     const td4Text = getCleanNodeTextWithoutSelects(tds[4]);
     if (td4Text) return td4Text;
   }
@@ -1807,7 +1800,7 @@ async function executeStartMacro(request) {
   await migrateSpeedStorageIfNeeded();
 
   const isTableFrame = getAllDataRows().length > 0;
-  const isTopFrame = window === window.top || window.__PMR_SIMULATOR_TOP__ === true;
+  const isTopFrame = window === window.top;
 
   const rowsPayload = extractRowsPayload(request);
   if (rowsPayload.length === 0) {

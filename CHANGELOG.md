@@ -2,6 +2,11 @@
 
 Semua perubahan penting pada proyek **DILOC Automator** (sebelumnya *PMR Web Runner*) dicatat dalam file ini.
 
+## [Unreleased]
+
+### Removed
+- **Sandbox Preview:** Workbench (`index.html`, `workbench*`, `server.js`), `express`, dan cabang kode khusus simulator di `content.js` dihapus. Preview memakai Load unpacked di Chrome, dan tes memakai susunan kolom non-sandbox.
+
 ## [2.5.0] - 2026-12-26
 
 ### Removed
